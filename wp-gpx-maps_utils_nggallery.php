@@ -104,6 +104,22 @@ function wpgpxmaps_read_exif(string $file): array
 }
 
 /**
+ * EXIF position and time of a media library image, read once and kept in post meta.
+ *
+ * @return array{lat: float, lon: float, time: int}
+ */
+function wpgpxmaps_attachment_exif(int $attachment_id): array
+{
+    $cached = get_post_meta($attachment_id, '_wpgpxmaps_exif', true);
+    if (is_array($cached) && isset($cached['lat'], $cached['lon'], $cached['time'])) {
+        return array('lat' => (float) $cached['lat'], 'lon' => (float) $cached['lon'], 'time' => (int) $cached['time']);
+    }
+    $exif = wpgpxmaps_read_exif((string) get_attached_file($attachment_id));
+    update_post_meta($attachment_id, '_wpgpxmaps_exif', $exif);
+    return $exif;
+}
+
+/**
  * Images attached to a post, placed on the track.
  *
  * @return array<int, array{data: string, lat: float, lon: float}>
@@ -134,7 +150,7 @@ function wpgpxmaps_get_attached_images(int $post_id, array $dt, array $map, int 
                 continue;
             }
 
-            $exif = wpgpxmaps_read_exif((string) get_attached_file((int) $attachment_id));
+            $exif = wpgpxmaps_attachment_exif((int) $attachment_id);
             if (0.0 !== $exif['lat'] || 0.0 !== $exif['lon']) {
                 $result[] = array(
                     'data' => $link,

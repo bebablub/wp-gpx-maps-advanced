@@ -85,6 +85,7 @@ function wpgpxmaps_settings_sections(): array
 			array('wpgpxmaps_graph_height', __('Graph height', 'wp-gpx-maps'), __('Use 0 to hide the chart.', 'wp-gpx-maps')),
 			array('wpgpxmaps_distance_type', __('Distance type', 'wp-gpx-maps')),
 			array('wpgpxmaps_skipcache', __('Cache', 'wp-gpx-maps'), __('Do not use cache', 'wp-gpx-maps')),
+			array('wpgpxmaps_prune_cache', __('Cache cleanup', 'wp-gpx-maps'), __('Automatically delete cache files not refreshed for 30 days', 'wp-gpx-maps')),
 			array('wpgpxmaps_privacymode', __('Privacy mode', 'wp-gpx-maps'), __('Remove points at the start and end of the track to be more anonymous', 'wp-gpx-maps')),
 			array('wpgpxmaps_arrows_enabled', __('Direction arrows', 'wp-gpx-maps'), __('Draw direction arrows along the track when not set via shortcode', 'wp-gpx-maps')),
 			array('wpgpxmaps_arrows_km', __('Arrow spacing (km)', 'wp-gpx-maps')),
@@ -232,13 +233,14 @@ function wpgpxmaps_admin_settings_tab(): void
 	settings_fields('wpgpxmaps_settings');
 
 	foreach (wpgpxmaps_settings_sections() as $title => $fields) {
-		echo '<h2 class="title">' . esc_html($title) . '</h2><table class="form-table" role="presentation">';
+		echo '<div class="wpgpxmaps-card"><h2 class="title">' . esc_html($title) . '</h2><table class="form-table" role="presentation">';
 		foreach ($fields as $field) {
 			wpgpxmaps_render_setting_field($field[0], $field[1], $field[2] ?? '');
 		}
-		echo '</table>';
+		echo '</table></div>';
 	}
 
+	echo '<div class="wpgpxmaps-actions">';
 	submit_button();
-	echo '</form>';
+	echo '</div></form>';
 }

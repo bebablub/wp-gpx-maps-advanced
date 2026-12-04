@@ -23,6 +23,7 @@ define('ABSPATH', $base . '/');
 define('WP_CONTENT_DIR', $content);
 define('WPGPXMAPS_VERSION', 'test');
 define('HOUR_IN_SECONDS', 3600);
+define('DAY_IN_SECONDS', 86400);
 
 $GLOBALS['wpgpxmaps_test_options'] = array();
 
@@ -51,6 +52,15 @@ function __($text, $domain = '')
 function get_option(string $name, $default = false)
 {
     return $GLOBALS['wpgpxmaps_test_options'][$name] ?? $default;
+}
+function get_transient(string $name)
+{
+    return $GLOBALS['wpgpxmaps_test_transients'][$name] ?? false;
+}
+function set_transient(string $name, $value, int $expiration = 0): bool
+{
+    $GLOBALS['wpgpxmaps_test_transients'][$name] = $value;
+    return true;
 }
 function register_setting(string $group, string $option, array $args = array()): void
 {
@@ -227,6 +237,16 @@ check('second load comes from the cache unchanged', $again == $result);
 wpgpxmaps_clear_cache();
 check('clear cache removes tracks but keeps guards', array() === glob($uploads . '/gpx/~cache/*.json') && is_file($uploads . '/gpx/~cache/index.php'));
 
+$old_cache = $uploads . '/gpx/~cache/old.json';
+file_put_contents($old_cache, '{}');
+touch($old_cache, time() - 40 * 86400);
+wpgpxmaps_prune_cache();
+check('old cache is kept while pruning is off', is_file($old_cache));
+$GLOBALS['wpgpxmaps_test_options']['wpgpxmaps_prune_cache'] = 'true';
+wpgpxmaps_prune_cache();
+check('old cache is removed when pruning is on', !is_file($old_cache));
+unset($GLOBALS['wpgpxmaps_test_options']['wpgpxmaps_prune_cache'], $GLOBALS['wpgpxmaps_test_transients']['wpgpxmaps_cache_pruned']);
+
 $error = wpgpxmaps_load_track('/wp-content/uploads/gpx/nope.gpx', array());
 check('missing track gives WP_Error', is_wp_error($error) && 'wpgpxmaps_not_found' === $error->code);
 $error = wpgpxmaps_load_track('', array());
@@ -243,6 +263,7 @@ check('traversal out of the content folder refused', false === wpgpxmaps_resolve
 check('absolute path outside refused', false === wpgpxmaps_resolve_local_path($base . '/outside/secret.gpx'));
 check('wrong extension refused', false === wpgpxmaps_resolve_local_path('/wp-content/uploads/gpx/full.php'));
 check('null byte refused', false === wpgpxmaps_resolve_local_path("/wp-content/uploads/gpx/full.gpx\0.txt"));
+check('query-only source refused', false === wpgpxmaps_resolve_local_path('?x=1') && false === wpgpxmaps_url_to_local_path('?x=1'));
 check('inside path accepted', false !== wpgpxmaps_resolve_local_path('/wp-content/uploads/gpx/full.gpx'));
 if (function_exists('symlink') && @symlink($base . '/outside', $content . '/linked')) {
     check('symlinked folder inside wp-content accepted', false !== wpgpxmaps_resolve_local_path('/wp-content/linked/secret.gpx'));
@@ -340,6 +361,11 @@ check('pace of a standing point is null', null === wpgpxmaps_convert_speed(0, '3
 check('pace 5:00 min/km', near((float) wpgpxmaps_convert_speed(1000 / 300, '3'), 5.0));
 check('speed unit label', 'knots' === wpgpxmaps_speed_unit('5'));
 check('duration format', '01:01:01' === wpgpxmaps_format_duration(3661));
+check('distance unit labels', 'km' === wpgpxmaps_distance_unit('2') && 'mi' === wpgpxmaps_distance_unit('4') && 'NM' === wpgpxmaps_distance_unit('5') && 'm' === wpgpxmaps_distance_unit('0'));
+check('distance format', '5 km' === wpgpxmaps_format_distance(5000, '2'));
+$opts = wpgpxmaps_shortcode_options(array('dtoffset' => '60', 'nggalleries' => '1,2;x', 'attachments' => 'false'));
+check('shortcode-only attributes', 60 === $opts['dtoffset'] && '1,2' === $opts['ng_galleries'] && false === $opts['attachments']);
+check('attachments default on', true === wpgpxmaps_shortcode_options(array())['attachments']);
 check('negative duration clamps', '00:00:00' === wpgpxmaps_format_duration(-5));
 
 // ----------------------------------------------------------------- finish

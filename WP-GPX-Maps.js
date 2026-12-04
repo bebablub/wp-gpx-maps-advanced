@@ -45,10 +45,10 @@
     }
   };
 
-  /** Approximate (equirectangular) squared distance, good enough to find the nearest track point. */
-  function distance2(a, lat, lng) {
+  /** Approximate (equirectangular) squared distance; `cosLat` is cos(latitude) of the reference point. */
+  function distance2(a, lat, lng, cosLat) {
     const dLat = a.lat - lat;
-    const dLng = (a.lng - lng) * Math.cos((lat * Math.PI) / 180);
+    const dLng = (a.lng - lng) * cosLat;
     return dLat * dLat + dLng * dLng;
   }
 
@@ -1694,11 +1694,12 @@
       ctx.moveToLatLng = (lat, lng) => {
         let best = -1;
         let bestDistance = Infinity;
+        const cosLat = Math.cos((lat * Math.PI) / 180);
         for (let i = 0; i < pts.length; i++) {
           if (!pts[i]) {
             continue;
           }
-          const d = distance2(pts[i], lat, lng);
+          const d = distance2(pts[i], lat, lng, cosLat);
           if (d < bestDistance) {
             bestDistance = d;
             best = i;

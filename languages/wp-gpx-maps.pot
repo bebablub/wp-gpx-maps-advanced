@@ -23,6 +23,12 @@ msgstr ""
 msgid "Current Position"
 msgstr ""
 
+msgid "Start"
+msgstr ""
+
+msgid "End"
+msgstr ""
+
 msgid "Speed"
 msgstr ""
 
@@ -59,12 +65,6 @@ msgstr ""
 msgid "avg"
 msgstr ""
 
-msgid "Start"
-msgstr ""
-
-msgid "End"
-msgstr ""
-
 msgid "Max altitude"
 msgstr ""
 
@@ -83,14 +83,10 @@ msgstr ""
 msgid "The map could not be loaded."
 msgstr ""
 
-msgid ""
-"WP GPX Maps: no Google Maps API key is configured. Maps load with a "
-"development watermark until you set one in Settings."
+msgid "WP GPX Maps: no Google Maps API key is configured. Maps load with a development watermark until you set one in Settings."
 msgstr ""
 
-msgid ""
-"WP GPX Maps: no Google Maps Map ID is configured. Advanced Markers require a "
-"Map ID; classic markers are used without one."
+msgid "WP GPX Maps: no Google Maps Map ID is configured. Advanced Markers require a Map ID; classic markers are used without one."
 msgstr ""
 
 msgid "Tracks"
@@ -105,21 +101,192 @@ msgstr ""
 msgid "WP GPX Maps"
 msgstr ""
 
-msgid ""
-"The GPX folder could not be created. Create it and make it writable, or "
-"upload tracks manually."
+msgid "The GPX folder could not be created. Create it and make it writable, or upload tracks manually."
 msgstr ""
 
-msgid ""
-"The cache folder could not be created. Tracks will not be cached and pages "
-"may be slower."
+msgid "The cache folder could not be created. Tracks will not be cached and pages may be slower."
+msgstr ""
+
+msgid "Path to the GPX file relative to the site root, or a http(s) URL."
+msgstr ""
+
+#, php-format
+msgid "Width of the map and the chart (CSS size, e.g. 100% or 600px)."
+msgstr ""
+
+msgid "Map height."
+msgstr ""
+
+msgid "Chart height; 0 hides the chart."
+msgstr ""
+
+msgid "Map type: HYBRID, ROADMAP, SATELLITE, TERRAIN, OSM1 (OpenStreetMap), OSM2 (Thunderforest Cycle), OSM4 (Thunderforest Transport), OSM5 (Thunderforest Landscape), OSM6 (MapTiler Outdoor), OSM7 (MapTiler Topo), OSM8 (MapTiler Landscape). OSM2/4/5 need a Thunderforest key and OSM6-8 a MapTiler key."
+msgstr ""
+
+msgid "Map style: light (default), dark or auto (follows the visitor's light/dark preference). With a Google Maps Map ID the style is applied once on page load."
+msgstr ""
+
+msgid "Show the light/dark switch button on the map (default true; not shown with a Map ID)."
+msgstr ""
+
+msgid "Show the GPX waypoints on the map (default false)."
+msgstr ""
+
+msgid "Keep every point instead of reducing long tracks (set in Settings; on after a fresh install)."
+msgstr ""
+
+msgid "Skip points closer than N meters (default 10)."
+msgstr ""
+
+msgid "0 = normal, 1 = flat (ignore altitude), 2 = climb only."
+msgstr ""
+
+msgid "Distance and altitude unit: 0 = m/m, 1 = ft/mi, 2 = m/km, 3 = m/NM, 4 = m/mi, 5 = ft/NM."
+msgstr ""
+
+msgid "Speed unit: 0 = m/s, 1 = km/h, 2 = mi/h, 3 = min/km, 4 = min/mi, 5 = knots, 6 = min/100m."
+msgstr ""
+
+msgid "Map line color, or several colors separated by spaces (one per track segment)."
+msgstr ""
+
+msgid "Altitude line color (default #3366cc)."
+msgstr ""
+
+msgid "Speed line color (default #ff0000)."
+msgstr ""
+
+msgid "Heart rate line color (default #ff77bd)."
+msgstr ""
+
+msgid "Temperature line color (default #ff77bd)."
+msgstr ""
+
+msgid "Cadence line color (default #beecff)."
+msgstr ""
+
+msgid "Grade line color (default #beecff)."
+msgstr ""
+
+msgid "Show altitude in the chart (default true)."
+msgstr ""
+
+msgid "Show speed in the chart (default false)."
+msgstr ""
+
+msgid "Show heart rate in the chart (default false)."
+msgstr ""
+
+msgid "Show temperature in the chart (default false)."
+msgstr ""
+
+msgid "Show cadence in the chart (default false)."
+msgstr ""
+
+msgid "Show grade in the chart (default false)."
+msgstr ""
+
+msgid "Minimum value of the altitude axis."
+msgstr ""
+
+msgid "Maximum value of the altitude axis."
+msgstr ""
+
+msgid "Minimum value of the speed axis."
+msgstr ""
+
+msgid "Maximum value of the speed axis."
+msgstr ""
+
+msgid "Draw direction arrows along the track every N kilometers (decimals allowed)."
+msgstr ""
+
+msgid "Color the track red where the grade is steep (default false)."
+msgstr ""
+
+msgid "Grade in % where the red coloring starts (default 5)."
+msgstr ""
+
+#, php-format
+msgid "Grade in % for full red (default 12)."
+msgstr ""
+
+msgid "Show markers for the highest point and the top speed (default true)."
+msgstr ""
+
+msgid "URL of the start marker image."
+msgstr ""
+
+msgid "URL of the end marker image."
+msgstr ""
+
+msgid "URL of the marker that follows the mouse over the chart."
+msgstr ""
+
+msgid "URL of the default waypoint image."
+msgstr ""
+
+msgid "URL of the marker image for the visitor GPS position."
+msgstr ""
+
+msgid "Show images attached to the post along the track (default true)."
+msgstr ""
+
+msgid "NextGEN gallery id(s), comma separated."
+msgstr ""
+
+msgid "NextGEN image id(s), comma separated."
+msgstr ""
+
+msgid "Seconds between the GPX clock and the camera clock."
+msgstr ""
+
+msgid "Zoom the map with the mouse wheel without Ctrl (default false)."
+msgstr ""
+
+msgid "Show the visitor position from the browser GPS (default false)."
+msgstr ""
+
+msgid "Show a link to download the GPX file (default false; hidden in privacy mode)."
+msgstr ""
+
+msgid "Do not use the cache; slow for big files (default false)."
+msgstr ""
+
+msgid "Cut the start and end of the track to hide exact locations (default false)."
+msgstr ""
+
+msgid "Print a summary table (default false)."
+msgstr ""
+
+msgid "Summary: total distance."
+msgstr ""
+
+msgid "Summary: maximum elevation."
+msgstr ""
+
+msgid "Summary: minimum elevation."
+msgstr ""
+
+msgid "Summary: average elevation."
+msgstr ""
+
+msgid "Summary: total climbing."
+msgstr ""
+
+msgid "Summary: total descent."
+msgstr ""
+
+msgid "Summary: average speed."
+msgstr ""
+
+msgid "Summary: total time."
 msgstr ""
 
 msgid "The fastest way to use this plugin:"
 msgstr ""
 
-msgid ""
-"upload a file in the Tracks tab, then copy its shortcode into a post or page."
+msgid "upload a file in the Tracks tab, then copy its shortcode into a post or page."
 msgstr ""
 
 msgid "Relative path example:"
@@ -147,6 +314,15 @@ msgid "Quarterly (stable, default)"
 msgstr ""
 
 msgid "Weekly (latest features)"
+msgstr ""
+
+msgid "Light (default)"
+msgstr ""
+
+msgid "Dark"
+msgstr ""
+
+msgid "Auto (follow visitor preference)"
 msgstr ""
 
 msgid "Hybrid: street names on satellite images"
@@ -231,6 +407,12 @@ msgstr ""
 msgid "Do not use cache"
 msgstr ""
 
+msgid "Cache cleanup"
+msgstr ""
+
+msgid "Automatically delete cache files not refreshed for 30 days"
+msgstr ""
+
 msgid "Privacy mode"
 msgstr ""
 
@@ -264,17 +446,13 @@ msgstr ""
 msgid "Google Maps API key"
 msgstr ""
 
-msgid ""
-"Create a key in the Google Cloud Console (Maps JavaScript API) and restrict "
-"it to your domain."
+msgid "Create a key in the Google Cloud Console (Maps JavaScript API) and restrict it to your domain."
 msgstr ""
 
 msgid "Google Maps Map ID"
 msgstr ""
 
-msgid ""
-"Optional. Enables Advanced Markers; without a Map ID classic markers are "
-"used."
+msgid "Optional. Enables Advanced Markers; without a Map ID classic markers are used."
 msgstr ""
 
 msgid "Google Maps release channel"
@@ -356,15 +534,6 @@ msgid "Light/dark switch"
 msgstr ""
 
 msgid "Show a button on the map to switch between light and dark (not with a Map ID)"
-msgstr ""
-
-msgid "Light (default)"
-msgstr ""
-
-msgid "Dark"
-msgstr ""
-
-msgid "Auto (follow visitor preference)"
 msgstr ""
 
 msgid "Start icon"
@@ -463,8 +632,7 @@ msgstr ""
 msgid "Show grade"
 msgstr ""
 
-msgid ""
-"Grade values depend on your GPS accuracy and can be wrong with a poor signal."
+msgid "Grade values depend on your GPS accuracy and can be wrong with a poor signal."
 msgstr ""
 
 msgid "Grade line color"
@@ -480,6 +648,9 @@ msgid "Do not reduce GPX"
 msgstr ""
 
 msgid "Keep every point of long tracks (slower)."
+msgstr ""
+
+msgid "The security check failed. Please reload the page and try again."
 msgstr ""
 
 #. translators: %s: file name

@@ -137,10 +137,11 @@ function wpgpxmaps_shortcode_options(array $attr): array
         'elev_thresh' => $n('elevcolorthreshold', 'wpgpxmaps_elev_color_threshold', 5.0, 0.0, 100.0),
         'elev_max' => $n('elevcolormax', 'wpgpxmaps_elev_color_max', 12.0, 0.0, 100.0),
         'arrows_km' => $arrows_km,
-        'dtoffset' => (int) $n('dtoffset', 'wpgpxmaps_dtoffset', 0.0, -86400.0, 86400.0),
-        'ng_galleries' => preg_replace('/[^0-9,]/', '', (string) $f('nggalleries', 'wpgpxmaps_map_ngGalleries', '')),
-        'ng_images' => preg_replace('/[^0-9,]/', '', (string) $f('ngimages', 'wpgpxmaps_map_ngImages', '')),
-        'attachments' => $b('attachments', 'wpgpxmaps_map_attachments', true),
+        // Shortcode-only attributes: no option name, so no database lookup for an option that is never saved.
+        'dtoffset' => (int) $n('dtoffset', '', 0.0, -86400.0, 86400.0),
+        'ng_galleries' => preg_replace('/[^0-9,]/', '', (string) $f('nggalleries', '', '')),
+        'ng_images' => preg_replace('/[^0-9,]/', '', (string) $f('ngimages', '', '')),
+        'attachments' => $b('attachments', '', true),
     );
 }
 
@@ -363,12 +364,7 @@ function handle_WP_GPX_Maps_Shortcodes($attr, $content = '', $tag = ''): string
             'speed' => array($o['speed_from'], $o['speed_to']),
         ),
         'units' => array(
-            'distance' => match ($o['uom']) {
-                '1', '4' => 'mi',
-                '2' => 'km',
-                '3', '5' => 'NM',
-                default => 'm',
-            },
+            'distance' => wpgpxmaps_distance_unit($o['uom']),
             'elevation' => in_array($o['uom'], array('1', '5'), true) ? 'ft' : 'm',
             'speed' => wpgpxmaps_speed_unit($o['uomspeed']),
             'paceSpeed' => in_array($o['uomspeed'], array('3', '4', '6'), true),
@@ -422,7 +418,8 @@ function handle_WP_GPX_Maps_Shortcodes($attr, $content = '', $tag = ''): string
     $html .= '</div>';
     $html .= wpgpxmaps_summary_html($track, $o, $series, $r);
 
-    if ($o['download']) {
+    // The download link would hand out the full track that privacy mode trims.
+    if ($o['download'] && !$o['privacy']) {
         if (preg_match('#^https?://#i', $o['gpx'])) {
             $url = $o['gpx'];
         } else {

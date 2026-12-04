@@ -21,7 +21,7 @@ function wpgpxmaps_admin_tracks_actions(string $gpx_dir): array
 		return $notices;
 	}
 	if (!isset($_POST['wpgpxmaps_tracks_nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['wpgpxmaps_tracks_nonce'])), 'wpgpxmaps_tracks')) {
-		return $notices;
+		return array(array('error', __('The security check failed. Please reload the page and try again.', 'wp-gpx-maps')));
 	}
 	if (!current_user_can('publish_posts') && !current_user_can('manage_options')) {
 		return $notices;
@@ -89,6 +89,7 @@ function wpgpxmaps_admin_handle_upload(array $file, string $gpx_dir): array
 	if (!is_dir($gpx_dir) && !wp_mkdir_p($gpx_dir)) {
 		return $error;
 	}
+	$name = wp_unique_filename($gpx_dir, $name);
 	if (!move_uploaded_file($file['tmp_name'], $gpx_dir . '/' . $name)) {
 		return $error;
 	}
@@ -110,19 +111,19 @@ function wpgpxmaps_admin_tracks_tab(string $gpx_dir): void
 	$relative = wpgpxmaps_relative_path($gpx_dir);
 
 	if (is_dir($gpx_dir) && is_writable($gpx_dir)) {
-		echo '<div class="tablenav top" style="height:auto">';
-		echo '<form method="post" enctype="multipart/form-data" style="float:left;margin:5px 20px 0 0">';
+		echo '<div class="wpgpxmaps-toolbar">';
+		echo '<form method="post" enctype="multipart/form-data">';
 		wp_nonce_field('wpgpxmaps_tracks', 'wpgpxmaps_tracks_nonce');
 		echo '<label>' . esc_html__('Choose a file to upload:', 'wp-gpx-maps') . ' <input type="file" name="uploadedfile" accept=".gpx,application/gpx+xml,application/xml,text/xml" required /></label> ';
 		echo '<input type="submit" name="upload" class="button" value="' . esc_attr__('Upload', 'wp-gpx-maps') . '" />';
 		echo '</form>';
 		if (current_user_can('manage_options')) {
-			echo '<form method="post" style="float:left;margin:5px 20px 0 0">';
+			echo '<form method="post">';
 			wp_nonce_field('wpgpxmaps_tracks', 'wpgpxmaps_tracks_nonce');
 			echo '<input type="submit" name="clearcache" class="button" value="' . esc_attr__('Clear Cache', 'wp-gpx-maps') . '" />';
 			echo '</form>';
 		}
-		echo '</div><div class="clear"></div>';
+		echo '</div>';
 	}
 
 	$files = array();
@@ -136,7 +137,7 @@ function wpgpxmaps_admin_tracks_tab(string $gpx_dir): void
 		arsort($files);
 	}
 
-	echo '<table class="wp-list-table widefat striped"><thead><tr>';
+	echo '<div class="wpgpxmaps-table-wrap"><table class="wp-list-table widefat striped"><thead><tr>';
 	echo '<th scope="col">' . esc_html__('File', 'wp-gpx-maps') . '</th>';
 	echo '<th scope="col">' . esc_html__('Last modified', 'wp-gpx-maps') . '</th>';
 	echo '<th scope="col">' . esc_html__('File size', 'wp-gpx-maps') . '</th>';
@@ -159,7 +160,7 @@ function wpgpxmaps_admin_tracks_tab(string $gpx_dir): void
 		if ('' !== $url) {
 			echo '<a href="' . esc_url($url) . '" download>' . esc_html__('Download', 'wp-gpx-maps') . '</a> | ';
 		}
-		echo '<form method="post" style="display:inline">';
+		echo '<form method="post" class="wpgpxmaps-inline-form">';
 		wp_nonce_field('wpgpxmaps_tracks', 'wpgpxmaps_tracks_nonce');
 		echo '<input type="hidden" name="delete" value="' . esc_attr($entry) . '" />';
 		/* translators: %s: file name */
@@ -168,5 +169,5 @@ function wpgpxmaps_admin_tracks_tab(string $gpx_dir): void
 		echo '</form></td></tr>';
 	}
 
-	echo '</tbody></table>';
+	echo '</tbody></table></div>';
 }

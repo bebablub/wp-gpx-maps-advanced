@@ -223,7 +223,7 @@ function wpgpxmaps_path_is_inside_roots(string $path): bool
 function wpgpxmaps_resolve_local_path(string $src): string|false
 {
     $src = trim(str_replace('\\', '/', $src));
-    $src = strtok($src, '?#');
+    $src = (string) strtok($src, '?#');
     if ('' === $src || str_contains($src, "\0")) {
         return false;
     }
@@ -267,7 +267,7 @@ function wpgpxmaps_resolve_local_path(string $src): string|false
  */
 function wpgpxmaps_url_to_local_path(string $url): string|false
 {
-    $url = strtok($url, '?#');
+    $url = (string) strtok($url, '?#');
     $uploads = wp_upload_dir(null, false);
     $pairs = array();
     if (!empty($uploads['baseurl']) && !empty($uploads['basedir'])) {
@@ -418,6 +418,26 @@ function wpgpxmaps_cache_write(string $key, array $data): void
     if (false !== @file_put_contents($tmp, $json, LOCK_EX)) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
         if (!@rename($tmp, $file)) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
             @unlink($tmp); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+        }
+    }
+    wpgpxmaps_prune_cache();
+}
+
+/**
+ * Removes cache files nobody has refreshed for 30 days (changed or deleted tracks leave old files behind).
+ * Opt-in via the settings; runs at most once a day.
+ */
+function wpgpxmaps_prune_cache(): void
+{
+    if ('true' !== get_option('wpgpxmaps_prune_cache', '') || get_transient('wpgpxmaps_cache_pruned')) {
+        return;
+    }
+    set_transient('wpgpxmaps_cache_pruned', 1, DAY_IN_SECONDS);
+
+    $limit = time() - 30 * DAY_IN_SECONDS;
+    foreach ((array) glob(wpgpxmaps_cache_dir() . '/*.{json,tmp}', GLOB_BRACE) as $file) {
+        if (is_file($file) && (int) filemtime($file) < $limit) {
+            @unlink($file); // phpcs:ignore WordPress.PHP.NoSilencedErrors
         }
     }
 }
@@ -1224,7 +1244,9 @@ function wpgpxmaps_load_track(string $source, array $opts): array|WP_Error
     if (false !== $remote) {
         $temp = wpgpxmaps_fetch_remote($remote);
         if (false === $temp) {
-            return new WP_Error('wpgpxmaps_fetch', 'GPX file could not be loaded');
+            // An expired copy is better than an error when the remote host is down.
+            $stale = $skip_cache ? null : wpgpxmaps_cache_read($key);
+            return $stale ?? new WP_Error('wpgpxmaps_fetch', 'GPX file could not be loaded');
         }
         $path = $temp;
     }
@@ -1276,16 +1298,20 @@ function wpgpxmaps_convert_elevation(float $meters, string $uom): float
     return in_array($uom, array('1', '5'), true) ? $meters * WPGPXMAPS_M_TO_FEET : $meters;
 }
 
-function wpgpxmaps_format_distance(float $meters, string $uom): string
+function wpgpxmaps_distance_unit(string $uom): string
 {
-    $unit = match ($uom) {
+    return match ($uom) {
         '1', '4' => 'mi',
         '2' => 'km',
         '3', '5' => 'NM',
         default => 'm',
     };
+}
+
+function wpgpxmaps_format_distance(float $meters, string $uom): string
+{
     $decimals = in_array($uom, array('1', '2', '3', '4', '5'), true) ? 2 : 0;
-    return round(wpgpxmaps_convert_distance($meters, $uom), $decimals) . ' ' . $unit;
+    return round(wpgpxmaps_convert_distance($meters, $uom), $decimals) . ' ' . wpgpxmaps_distance_unit($uom);
 }
 
 function wpgpxmaps_format_elevation(float $meters, string $uom): string

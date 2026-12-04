@@ -268,6 +268,12 @@ Yes!
 - Local GPX: paths must resolve inside the allowed folders and end in `.gpx`.
 - Multi-segment tracks are drawn with gaps instead of connecting lines.
 - Pace is not computed for standing points.
+- Privacy mode no longer shows the GPX download link (it would hand out the untrimmed track).
+- Remote GPX: an expired cached copy is used when the remote server cannot be reached.
+- Uploading a GPX file with an existing name keeps both files instead of overwriting.
+- Images attached to a post: EXIF data is read once and stored in post meta instead of on every page view.
+- Optional setting "Cache cleanup" removes cache files older than 30 days (off by default); uninstall now cleans every site of a multisite network.
+- Admin: Settings, Tracks and Help use a responsive card layout; shortcode attribute descriptions are translatable.
 
 **Removed:** bootstrap-table, Chart.js, mColorPicker, Highcharts v3 and v11 copies.
 

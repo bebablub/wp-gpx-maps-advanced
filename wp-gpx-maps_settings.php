@@ -51,6 +51,7 @@ function wpgpxmaps_settings_schema(): array
         'wpgpxmaps_pointsoffset' => array('type' => 'number', 'default' => '10', 'min' => 0, 'max' => 10000),
         'wpgpxmaps_donotreducegpx' => $bool('true'),
         'wpgpxmaps_skipcache' => $bool(),
+        'wpgpxmaps_prune_cache' => $bool(),
         'wpgpxmaps_privacymode' => $bool(),
         'wpgpxmaps_download' => $bool(),
         'wpgpxmaps_usegpsposition' => $bool(),
