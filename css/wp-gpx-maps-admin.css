@@ -6,8 +6,8 @@
 	--wpgpxmaps-muted: #6b6b6b;
 	--wpgpxmaps-line: #e6e6e6;
 	--wpgpxmaps-shine: #f4f4f4;
-	--wpgpxmaps-radius: 8px;
-	--wpgpxmaps-radius-sm: 4px;
+	--wpgpxmaps-radius: 0;
+	--wpgpxmaps-radius-sm: 0;
 	max-width: 1040px;
 	color: var(--wpgpxmaps-ink);
 }

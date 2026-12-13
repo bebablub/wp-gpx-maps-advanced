@@ -1,7 +1,7 @@
 /*
  * WP-GPX-Maps frontend styles.
  * Flat, slightly edgy look built on a few variables. Override them from the theme, e.g.
- * .wpgpxmaps, .wpgpxmaps_summary { --wpgpxmaps-accent: #e4002b; --wpgpxmaps-radius: 0; }
+ * .wpgpxmaps, .wpgpxmaps_summary { --wpgpxmaps-accent: #e4002b; --wpgpxmaps-radius: 8px; }
  */
 .wpgpxmaps,
 .wpgpxmaps_summary,
@@ -14,8 +14,9 @@
 	--wpgpxmaps-line: #e6e6e6;
 	--wpgpxmaps-surface: #fff;
 	--wpgpxmaps-shine: #f4f4f4;
-	--wpgpxmaps-radius: 8px;
-	--wpgpxmaps-radius-sm: 4px;
+	--wpgpxmaps-radius: 0;
+	--wpgpxmaps-radius-sm: 0;
+	--wpgpxmaps-photo-frame: #fff;
 	--wpgpxmaps-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
 	--wpgpxmaps-shadow-float: 0 6px 20px rgba(0, 0, 0, 0.18);
 	--wpgpxmaps-label-font: inherit;
@@ -48,12 +49,30 @@
 
 /* ------------------------------------------------------------ map photos */
 
-/* Override the variables from the theme CSS, e.g. .wpgpxmaps { --wpgpxmaps-img-size: 56px; } */
+/*
+ * A photo sits in a speech bubble beside the track; the tail ends on the photo position (square dot).
+ * Override the variables from the theme CSS, e.g. .wpgpxmaps { --wpgpxmaps-img-size: 56px; }
+ */
+.wpgpxmaps .wpgpxmaps_photo { position: absolute; width: 0; height: 0; pointer-events: none; }
+.wpgpxmaps .wpgpxmaps_photo_tail {
+	position: absolute; left: 0; top: -7px; width: var(--wpgpxmaps-tail, 18px); height: 14px;
+	background: var(--wpgpxmaps-img-border-color, var(--wpgpxmaps-photo-frame));
+	clip-path: polygon(0 50%, 100% 0, 100% 100%);
+	transform-origin: 0 50%; transform: rotate(var(--wpgpxmaps-ang, -90deg));
+}
+.wpgpxmaps .wpgpxmaps_photo_dot {
+	position: absolute; left: 0; top: 0; width: 10px; height: 10px; box-sizing: border-box;
+	background: var(--wpgpxmaps-accent-strong); border: 2px solid var(--wpgpxmaps-img-border-color, var(--wpgpxmaps-photo-frame));
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
+	transform: translate(-50%, -50%);
+}
 .wpgpxmaps img.myngimages {
-	position: absolute; z-index: 1; cursor: pointer; box-sizing: border-box; max-width: none; padding: 0; margin: 0; background: #fff; object-fit: cover;
+	position: absolute; z-index: 1; cursor: pointer; pointer-events: auto; box-sizing: border-box; max-width: none; padding: 0; margin: 0; object-fit: cover;
+	left: var(--wpgpxmaps-dx, 0); top: var(--wpgpxmaps-dy, 0);
 	width: var(--wpgpxmaps-img-size, 44px); height: var(--wpgpxmaps-img-size, 44px);
-	border: var(--wpgpxmaps-img-border-width, 2px) solid var(--wpgpxmaps-img-border-color, #fff);
-	border-radius: var(--wpgpxmaps-img-radius, 4px);
+	background: var(--wpgpxmaps-photo-frame);
+	border: var(--wpgpxmaps-img-border-width, 2px) solid var(--wpgpxmaps-img-border-color, var(--wpgpxmaps-photo-frame));
+	border-radius: var(--wpgpxmaps-img-radius, 0);
 	box-shadow: var(--wpgpxmaps-img-shadow, 0 1px 4px rgba(0, 0, 0, 0.35));
 	transform: translate(-50%, -50%);
 	transition: transform 0.15s ease, box-shadow 0.15s ease;
@@ -61,19 +80,40 @@
 .wpgpxmaps img.myngimages:hover,
 .wpgpxmaps img.myngimages:focus-visible {
 	z-index: 10;
-	transform: translate(-50%, -50%) scale(var(--wpgpxmaps-img-hover-scale, 2.2));
+	transform: translate(-50%, -50%) scale(var(--wpgpxmaps-img-hover-scale, 2));
 	box-shadow: var(--wpgpxmaps-img-shadow-hover, 0 4px 14px rgba(0, 0, 0, 0.5));
 }
 .wpgpxmaps img.myngimages:focus-visible { outline: 2px solid var(--wpgpxmaps-accent-strong); outline-offset: 1px; }
 .wpgpxmaps .wpgpxmaps_photo_badge {
 	position: absolute; z-index: 11; box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 5px;
+	left: var(--wpgpxmaps-dx, 0); top: var(--wpgpxmaps-dy, 0);
 	display: flex; align-items: center; justify-content: center; pointer-events: none;
-	border-radius: 10px; border: 2px solid #fff; background: var(--wpgpxmaps-accent-strong); color: #fff;
+	border: 2px solid var(--wpgpxmaps-photo-frame); background: var(--wpgpxmaps-accent-strong); color: #fff;
 	font: 700 11px/1 system-ui, sans-serif;
 	transform: translate(calc(var(--wpgpxmaps-img-size, 44px) / 2 - 14px), calc(var(--wpgpxmaps-img-size, 44px) / -2 - 6px));
 }
+
+/* All photos of a bubble: opens on hover (after a short while) or click */
+.wpgpxmaps .wpgpxmaps_photo_grid {
+	position: absolute; z-index: 20; box-sizing: border-box; display: grid;
+	grid-template-columns: repeat(var(--wpgpxmaps-cols, 3), 64px); gap: 4px; padding: 6px;
+	max-width: calc(100% - 8px); max-height: min(280px, calc(100% - 8px)); overflow: auto;
+	background: var(--wpgpxmaps-photo-frame); box-shadow: var(--wpgpxmaps-shadow-float);
+}
+.wpgpxmaps .wpgpxmaps_photo_grid .wpgpxmaps_photo_cell {
+	display: block; box-sizing: border-box; width: 64px; height: 64px; margin: 0; padding: 0; border: 0; border-radius: 0;
+	background: var(--wpgpxmaps-shine); cursor: pointer; overflow: hidden;
+}
+.wpgpxmaps .wpgpxmaps_photo_grid .wpgpxmaps_photo_cell img {
+	display: block !important; width: 100% !important; height: 100% !important; max-width: none !important; object-fit: cover;
+	transition: transform 0.15s ease;
+}
+.wpgpxmaps .wpgpxmaps_photo_grid .wpgpxmaps_photo_cell:hover img,
+.wpgpxmaps .wpgpxmaps_photo_grid .wpgpxmaps_photo_cell:focus-visible img { transform: scale(1.12); }
+.wpgpxmaps .wpgpxmaps_photo_grid .wpgpxmaps_photo_cell:focus-visible { outline: 2px solid var(--wpgpxmaps-accent-strong); outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) {
-	.wpgpxmaps img.myngimages { transition: none; }
+	.wpgpxmaps img.myngimages,
+	.wpgpxmaps .wpgpxmaps_photo_grid .wpgpxmaps_photo_cell img { transition: none; }
 }
 
 /* --------------------------------------------------------- map controls */
@@ -202,11 +242,11 @@
 	--wpgpxmaps-line: #3a3a3a;
 	--wpgpxmaps-surface: #1d1d1d;
 	--wpgpxmaps-shine: #272727;
+	--wpgpxmaps-photo-frame: #3c4043;
 	--wpgpxmaps-ctl-bg: #3c4043;
 	--wpgpxmaps-ctl-fg: #bdc1c6;
 	--wpgpxmaps-ctl-hover: #25ceff;
 }
-.wpgpxmaps-dark img.myngimages { border-color: var(--wpgpxmaps-img-border-color, #3c4043); background: #3c4043; }
 .wpgpxmaps-dark .wpgpxmaps_error { border-color: #8c2f31; background: #3b1f20; color: #f2b8b5; }
 .wpgpxmaps-dark .wpgpxmaps_osm_footer,
 .wpgpxmaps-dark .wpgpxmaps_osm_footer span { background: #2b2d31; color: #bdc1c6; }

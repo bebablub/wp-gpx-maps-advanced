@@ -4,7 +4,7 @@
 **Tags:** maps, gpx, gps, graph, chart, google maps, track, garmin, image, nextgen-gallery, nextgen, exif, OpenStreetMap, OpenCycleMap, Hike&Bike, heart rate, heartrate, cadence
 **Requires at least:** 7.1
 **Requires PHP:** 8.3
-**Stable tag:** 3.1.0
+**Stable tag:** 3.1.1
 
 Draws a GPX track with altitude graph. You can also display your NextGen Gallery images in the map.
 
@@ -239,6 +239,14 @@ Yes!
 ---
 
 ## Changelog
+
+### 3.1.1
+
+**Changed:**
+
+- The redesigned chart (area gradient, synchronised tooltip, legend toggles, zoom statistics) is now part of the plugin; 3.1.0 still shipped the old chart.
+- Photos sit in speech bubbles beside the track instead of on it; photos that find no room share a bubble ("+n"), and hovering it for a moment (or clicking it) opens a grid to pick one.
+- Flat, square corners everywhere and new pin icons for highest altitude, top speed, start, finish and waypoints.
 
 ### 3.1.0
 

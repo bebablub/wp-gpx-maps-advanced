@@ -3,7 +3,7 @@
  * Plugin Name: WP-GPX-Maps
  * Plugin URI: https://github.com/bebablub/wp-gpx-maps-advanced
  * Description: Draws a GPX track on a map with altitude, speed and heart rate charts.
- * Version: 3.1.0
+ * Version: 3.0.3
  * Requires at least: 7.1
  * Requires PHP: 8.3
  * Author: Bastianon Massimo, Benjamin Barinka
@@ -26,7 +26,7 @@ if (version_compare(PHP_VERSION, '8.3', '<')) {
 	return;
 }
 
-define('WPGPXMAPS_VERSION', '3.1.0');
+define('WPGPXMAPS_VERSION', '3.0.3');
 define('WPGPXMAPS_FILE', __FILE__);
 define('WPGPXMAPS_DIR', plugin_dir_path(__FILE__));
 
@@ -102,6 +102,7 @@ function wpgpxmaps_frontend_settings(): array
 			'hideImages' => __('Hide Images', 'wp-gpx-maps'),
 			'showImages' => __('Show Images', 'wp-gpx-maps'),
 			'openImage' => __('Open image', 'wp-gpx-maps'),
+			'photos' => __('Photos', 'wp-gpx-maps'),
 			'backToCenter' => __('Back to center', 'wp-gpx-maps'),
 			'switchToDark' => __('Switch to dark map', 'wp-gpx-maps'),
 			'switchToLight' => __('Switch to light map', 'wp-gpx-maps'),

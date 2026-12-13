@@ -313,74 +313,52 @@
       google.maps.marker.AdvancedMarkerElement,
     );
 
-  // Flat pins in the colours of the chart palette: mountain pin (altitude), rocket pin (speed);
-  // start/end/waypoint/GPS get simple pins unless the shortcode or the settings provide an image.
-  const PINS = {
-    altitude: {
-      glyph: "\u26F0",
-      background: "#0099cc",
-      borderColor: "#006e91",
-      glyphColor: "#ffffff",
-    },
-    speed: {
-      glyph: "\uD83D\uDE80",
-      background: "#f26b1d",
-      borderColor: "#b84d0f",
-      glyphColor: "#ffffff",
-    },
-    start: {
-      glyph: "\u25B6",
-      background: "#2f9e6e",
-      borderColor: "#1f7350",
-      glyphColor: "#ffffff",
-    },
-    end: {
-      glyph: "\uD83C\uDFC1",
-      background: "#1d1d1d",
-      borderColor: "#000000",
-      glyphColor: "#ffffff",
-    },
-    waypoint: {
-      glyph: "",
-      background: "#2f9e6e",
-      borderColor: "#1f7350",
-      glyphColor: "#ffffff",
-    },
-    gps: {
-      glyph: "",
-      background: "#25ceff",
-      borderColor: "#0099cc",
-      glyphColor: "#ffffff",
-    },
+  // Flat square pins with a pointer, in the colours of the chart palette. The glyphs are 24x24 white
+  // shapes; the pin is one SVG image, so Advanced and classic markers look the same.
+  const PIN_GLYPHS = {
+    altitude:
+      '<path d="M1 21 9 9l4 6 3-4 7 10z"/><path d="M9 9V3" stroke="#fff" stroke-width="2"/><path d="M9 3l7 2.5L9 8z"/>',
+    speed: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+    start: '<path d="M7 4l13 8-13 8z"/>',
+    end: '<path d="M5 3h2v18H5z"/><path d="M7 4h4v3H7zM15 4h4v3h-4zM11 7h4v3h-4zM7 10h4v3H7zM15 10h4v3h-4z"/>',
+    waypoint: '<path d="M12 7l5 5-5 5-5-5z"/>',
+    gps: '<path d="M12 7l5 5-5 5-5-5z"/>',
   };
+  const PINS = {
+    altitude: { glyph: "altitude", background: "#0099cc", border: "#006e91" },
+    speed: { glyph: "speed", background: "#f26b1d", border: "#b84d0f" },
+    start: { glyph: "start", background: "#2f9e6e", border: "#1f7350" },
+    end: { glyph: "end", background: "#1d1d1d", border: "#000000" },
+    waypoint: { glyph: "waypoint", background: "#2f9e6e", border: "#1f7350" },
+    gps: { glyph: "gps", background: "#25ceff", border: "#0099cc" },
+  };
+  const PIN_WIDTH = 32;
+  const PIN_HEIGHT = 40;
 
-  /** Builds a PinElement without using the deprecated `glyph` / `element` members. */
-  function createPin(pin) {
-    const PinElement = google.maps.marker.PinElement;
-    const options = {
-      background: pin.background,
-      borderColor: pin.borderColor,
-      glyphColor: pin.glyphColor,
-    };
-    if (pin.glyph) {
-      options["glyphText" in PinElement.prototype ? "glyphText" : "glyph"] =
-        pin.glyph;
-    }
-    const element = new PinElement(options);
-    return element instanceof HTMLElement ? element : element.element;
+  /** Data URL of a pin image; only built from the constants above. */
+  function pinUrl(pin) {
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${PIN_WIDTH}" height="${PIN_HEIGHT}" viewBox="0 0 32 40">` +
+      `<path d="M1.5 1.5H30.5V29.5H19.5L16 38L12.5 29.5H1.5Z" fill="${pin.background}" stroke="${pin.border}" stroke-width="1.5"/>` +
+      `<g transform="translate(8 7.5) scale(0.667)" fill="#fff">${PIN_GLYPHS[pin.glyph] || ""}</g></svg>`;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }
 
   /**
    * Creates a marker (AdvancedMarkerElement when a Map ID is set, classic Marker otherwise).
    * Options: map, position, title, zIndex, iconUrl (image), dot (current position dot) or pin
-   * {glyph, background, borderColor, glyphColor}; the classic Marker draws a coloured circle with the
-   * glyph instead of a pin.
+   * (one of PINS).
    */
   function createMarker(map, o) {
     if (useAdvancedMarkers()) {
       let content;
       if (o.pin) {
-        content = createPin(o.pin);
+        content = document.createElement("img");
+        content.src = pinUrl(o.pin);
+        content.alt = "";
+        content.width = PIN_WIDTH;
+        content.height = PIN_HEIGHT;
+        content.style.display = "block";
       } else if (o.dot && !o.iconUrl) {
         content = document.createElement("div");
         content.className = "wpgpxmaps_dot";
@@ -424,21 +402,10 @@
     };
     if (o.pin) {
       options.icon = {
-        path: google.maps.SymbolPath.CIRCLE,
-        scale: 9,
-        fillColor: o.pin.background,
-        fillOpacity: 1,
-        strokeColor: o.pin.borderColor,
-        strokeWeight: 2,
+        url: pinUrl(o.pin),
+        scaledSize: new google.maps.Size(PIN_WIDTH, PIN_HEIGHT),
+        anchor: new google.maps.Point(PIN_WIDTH / 2, PIN_HEIGHT),
       };
-      if (o.pin.glyph) {
-        options.label = {
-          text: o.pin.glyph,
-          color: o.pin.glyphColor,
-          fontWeight: "bold",
-          fontSize: "12px",
-        };
-      }
     } else if (o.dot && !o.iconUrl) {
       options.icon = {
         path: google.maps.SymbolPath.CIRCLE,
@@ -667,19 +634,25 @@
 
   // ---------------------------------------------------------- image overlays
 
+  const PHOTO_GAP = 16; // length of a speech bubble's tail in px
+  const PHOTO_CELL = 12; // grid size in px used to find the track under a bubble
+  const PHOTO_KEY = 67108864; // 2^26, combines two grid coordinates into one number
+
+  /** A photo bubble beside the track: thumbnail, tail and a marker on the exact position. */
   function createImageOverlayClass() {
     return class WpgpxImageOverlay extends google.maps.OverlayView {
-      constructor(map, position, src, label, onActivate) {
+      constructor(map, position, item, handlers) {
         super();
         this._latlng = new google.maps.LatLng(position.lat, position.lng);
-        this._src = src;
-        this._label = label;
-        this._onActivate = onActivate;
-        this._div = null;
+        this._item = item;
+        this._handlers = handlers;
+        this._wrap = null;
+        this._img = null;
         this._badge = null;
         this._visible = true;
         this._stacked = false;
-        this._count = 0;
+        this._members = [];
+        this._spot = { dx: 0, dy: -PHOTO_GAP, angle: -90 };
         this.setMap(map);
       }
 
@@ -687,65 +660,115 @@
         return this._latlng;
       }
 
-      get count() {
-        return this._count;
+      get item() {
+        return this._item;
+      }
+
+      /** The photos that share this bubble. */
+      get members() {
+        return this._members;
+      }
+
+      focus() {
+        if (this._img) {
+          this._img.focus();
+        }
       }
 
       onAdd() {
+        const wrap = document.createElement("div");
+        wrap.className = "wpgpxmaps_photo";
+        const tail = document.createElement("span");
+        tail.className = "wpgpxmaps_photo_tail";
+        const dot = document.createElement("span");
+        dot.className = "wpgpxmaps_photo_dot";
         const img = document.createElement("img");
         img.className = "myngimages";
-        img.src = this._src;
+        img.src = this._item.src;
         img.alt = "";
         img.setAttribute("role", "button");
         img.tabIndex = 0;
-        img.title = this._label;
-        img.setAttribute("aria-label", this._label);
-        img.addEventListener("click", () => this._onActivate());
+        img.title = this._item.label;
+        img.setAttribute("aria-label", this._item.label);
+        img.addEventListener("click", () => this._handlers.activate(this));
+        img.addEventListener("mouseenter", () => this._handlers.enter(this));
+        img.addEventListener("mouseleave", () => this._handlers.leave(this));
         img.addEventListener("keydown", (event) => {
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
-            this._onActivate();
+            this._handlers.activate(this, true);
           }
         });
         const badge = document.createElement("span");
         badge.className = "wpgpxmaps_photo_badge";
         badge.setAttribute("aria-hidden", "true");
-        this._div = img;
+        wrap.append(tail, dot, img, badge);
+        this.getPanes().overlayMouseTarget.appendChild(wrap);
+        this._wrap = wrap;
+        this._img = img;
         this._badge = badge;
-        const pane = this.getPanes().overlayMouseTarget;
-        pane.appendChild(img);
-        pane.appendChild(badge);
+        this._place();
         this._apply();
       }
 
       draw() {
         const point = this.getProjection().fromLatLngToDivPixel(this._latlng);
-        if (point && this._div) {
-          [this._div, this._badge].forEach((el) => {
-            el.style.left = `${point.x}px`;
-            el.style.top = `${point.y}px`;
-          });
+        if (point && this._wrap) {
+          this._wrap.style.left = `${point.x}px`;
+          this._wrap.style.top = `${point.y}px`;
         }
       }
 
       onRemove() {
-        [this._div, this._badge].forEach((el) => {
-          if (el && el.parentNode) {
-            el.parentNode.removeChild(el);
-          }
-        });
-        this._div = null;
+        if (this._wrap && this._wrap.parentNode) {
+          this._wrap.parentNode.removeChild(this._wrap);
+        }
+        this._wrap = null;
+        this._img = null;
         this._badge = null;
       }
 
-      _apply() {
-        if (!this._div) {
+      _place() {
+        if (!this._wrap) {
           return;
         }
-        const shown = this._visible && !this._stacked;
-        this._div.style.display = shown ? "" : "none";
-        this._badge.style.display = shown && this._count > 0 ? "" : "none";
-        this._badge.textContent = `+${this._count}`;
+        const style = this._wrap.style;
+        style.setProperty("--wpgpxmaps-dx", `${this._spot.dx}px`);
+        style.setProperty("--wpgpxmaps-dy", `${this._spot.dy}px`);
+        style.setProperty("--wpgpxmaps-ang", `${this._spot.angle}deg`);
+        style.setProperty("--wpgpxmaps-tail", `${PHOTO_GAP + 2}px`);
+      }
+
+      _apply() {
+        if (!this._wrap) {
+          return;
+        }
+        this._wrap.style.display = this._visible && !this._stacked ? "" : "none";
+        const count = this._members.length;
+        this._badge.style.display = count > 0 ? "" : "none";
+        this._badge.textContent = `+${count}`;
+        if (count > 0) {
+          this._img.setAttribute("aria-haspopup", "dialog");
+        } else {
+          this._img.removeAttribute("aria-haspopup");
+        }
+      }
+
+      /** Offset of the bubble's centre from the photo position and the tail angle (degrees). */
+      setSpot(spot) {
+        this._spot = spot;
+        this._place();
+      }
+
+      /** Centre of the bubble in map container pixels. */
+      bubblePoint() {
+        const projection = this.getProjection();
+        const point = projection
+          ? projection.fromLatLngToContainerPixel(this._latlng)
+          : null;
+        return point
+          ? { x: point.x + this._spot.dx, y: point.y + this._spot.dy }
+          : null;
       }
 
       setVisible(visible) {
@@ -753,13 +776,53 @@
         this._apply();
       }
 
-      /** `stacked` hides this photo behind another one; `count` is how many photos it stands for. */
-      setStack(stacked, count) {
+      /** `stacked` hides this photo inside another bubble; `members` are the photos it holds. */
+      setStack(stacked, members) {
         this._stacked = stacked;
-        this._count = count;
+        this._members = members;
         this._apply();
       }
     };
+  }
+
+  /** Adds the grid cells the segment a-b covers inside `view` to `cells` (Liang-Barsky clipping). */
+  function markSegment(cells, a, b, view) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    let t0 = 0;
+    let t1 = 1;
+    const edges = [
+      [-dx, a.x - view.x0],
+      [dx, view.x1 - a.x],
+      [-dy, a.y - view.y0],
+      [dy, view.y1 - a.y],
+    ];
+    for (const [p, q] of edges) {
+      if (p === 0) {
+        if (q < 0) {
+          return;
+        }
+      } else if (p < 0) {
+        if (q / p > t1) {
+          return;
+        }
+        t0 = Math.max(t0, q / p);
+      } else {
+        if (q / p < t0) {
+          return;
+        }
+        t1 = Math.min(t1, q / p);
+      }
+    }
+    const length = Math.hypot(dx, dy) * (t1 - t0);
+    const steps = Math.min(4000, Math.max(1, Math.ceil(length / (PHOTO_CELL / 2))));
+    for (let i = 0; i <= steps; i++) {
+      const t = t0 + ((t1 - t0) * i) / steps;
+      cells.add(
+        Math.floor((a.x + dx * t) / PHOTO_CELL) * PHOTO_KEY +
+          Math.floor((a.y + dy * t) / PHOTO_CELL),
+      );
+    }
   }
 
   /** Lets the site's lightbox plugin handle the original link; opens a new tab if none does. */
@@ -840,37 +903,257 @@
     let next = 0;
     let pending = 0;
     const root = byId(`wpgpxmaps_${ctx.cfg.id}`);
-    const stackDistance =
-      (parseFloat(cssVar(root, "--wpgpxmaps-img-size", "44")) || 44) * 0.9;
+    const size = parseFloat(cssVar(root, "--wpgpxmaps-img-size", "44")) || 44;
+    const half = size / 2;
+    const mapBox = byId(`map_${ctx.cfg.id}_cont`) || ctx.map.getDiv();
 
-    // Photos closer than a thumbnail on screen collapse into one thumbnail with a "+n" badge;
-    // a click on it zooms in until they separate.
+    // Where a bubble may sit relative to its photo position, in order of preference. The tail is
+    // always perpendicular to the bubble's edge and ends exactly on the photo position.
+    const side = half + PHOTO_GAP;
+    const spots = [
+      { dx: half * 0.55, dy: -side, angle: -90 },
+      { dx: -half * 0.55, dy: -side, angle: -90 },
+      { dx: half * 0.55, dy: side, angle: 90 },
+      { dx: -half * 0.55, dy: side, angle: 90 },
+      { dx: 0, dy: -side, angle: -90 },
+      { dx: 0, dy: side, angle: 90 },
+      { dx: side, dy: 0, angle: 0 },
+      { dx: -side, dy: 0, angle: 180 },
+    ];
+
+    // ---- grid with all photos of a bubble, opened by hovering for a while or by a click
+    let grid = null;
+    let gridHost = null;
+    let dwellTimer = 0;
+    let leaveTimer = 0;
+
+    const clearTimers = () => {
+      window.clearTimeout(dwellTimer);
+      window.clearTimeout(leaveTimer);
+    };
+    const closeGrid = () => {
+      clearTimers();
+      if (grid) {
+        grid.remove();
+      }
+      grid = null;
+      gridHost = null;
+    };
+    const scheduleClose = () => {
+      window.clearTimeout(leaveTimer);
+      leaveTimer = window.setTimeout(closeGrid, 400);
+    };
+    const pick = (item) => {
+      closeGrid();
+      if (item.anchor) {
+        openImageLink(item.anchor);
+      } else {
+        ctx.map.panTo(item.position);
+        ctx.map.setZoom(Math.max(ctx.map.getZoom() || 0, 17));
+      }
+    };
+    const openGrid = (host, focus) => {
+      closeGrid();
+      const group = [host, ...host.members];
+      const el = document.createElement("div");
+      el.className = "wpgpxmaps_photo_grid";
+      el.setAttribute("role", "dialog");
+      el.setAttribute("aria-label", I18N.photos || "Photos");
+      el.style.setProperty(
+        "--wpgpxmaps-cols",
+        String(Math.min(group.length, group.length > 12 ? 5 : 4)),
+      );
+      group.forEach((overlay) => {
+        const cell = document.createElement("button");
+        cell.type = "button";
+        cell.className = "wpgpxmaps_photo_cell";
+        cell.title = overlay.item.label;
+        cell.setAttribute("aria-label", overlay.item.label);
+        const thumb = document.createElement("img");
+        thumb.src = overlay.item.src;
+        thumb.alt = "";
+        cell.appendChild(thumb);
+        cell.addEventListener("click", () => pick(overlay.item));
+        el.appendChild(cell);
+      });
+      el.addEventListener("mouseenter", clearTimers);
+      el.addEventListener("mouseleave", scheduleClose);
+      el.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          closeGrid();
+          host.focus();
+        }
+      });
+      mapBox.appendChild(el);
+      grid = el;
+      gridHost = host;
+
+      const point = host.bubblePoint();
+      if (point) {
+        const width = el.offsetWidth;
+        const height = el.offsetHeight;
+        let top = point.y - half - 8 - height;
+        if (top < 4) {
+          top = point.y + half + 8;
+        }
+        el.style.left = `${Math.max(4, Math.min(point.x - width / 2, mapBox.clientWidth - width - 4))}px`;
+        el.style.top = `${Math.max(4, Math.min(top, mapBox.clientHeight - height - 4))}px`;
+      }
+      if (focus && el.firstChild) {
+        el.firstChild.focus();
+      }
+    };
+
+    const handlers = {
+      activate: (overlay, byKeyboard) => {
+        if (overlay.members.length) {
+          if (gridHost === overlay) {
+            closeGrid();
+          } else {
+            openGrid(overlay, Boolean(byKeyboard));
+          }
+        } else if (overlay.item.anchor) {
+          openImageLink(overlay.item.anchor);
+        }
+      },
+      enter: (overlay) => {
+        window.clearTimeout(leaveTimer);
+        if (overlay.members.length && gridHost !== overlay) {
+          window.clearTimeout(dwellTimer);
+          dwellTimer = window.setTimeout(() => openGrid(overlay, false), 350);
+        }
+      },
+      leave: () => {
+        window.clearTimeout(dwellTimer);
+        if (grid) {
+          scheduleClose();
+        }
+      },
+    };
+    ctx.map.addListener("dragstart", closeGrid);
+    ctx.map.addListener("click", closeGrid);
+    ctx.map.addListener("zoom_changed", closeGrid);
+
+    // ---- placement: every photo gets a bubble beside the track; photos that find no room, or sit
+    // on practically the same spot, share the bubble of a neighbour (shown as "+n" and a grid).
     const declutter = () => {
       pending = 0;
       const projection = ctx.map.getProjection();
       const zoom = ctx.map.getZoom();
-      if (!projection || !isNumber(zoom)) {
+      const bounds = ctx.map.getBounds();
+      if (!projection || !isNumber(zoom) || !bounds || !overlays.length) {
         return;
       }
       const scale = 2 ** zoom;
+      const toWorld = (latlng) => {
+        const point = projection.fromLatLngToPoint(latlng);
+        return { x: point.x * scale, y: point.y * scale };
+      };
+      const ne = toWorld(bounds.getNorthEast());
+      const sw = toWorld(bounds.getSouthWest());
+      const pad = size * 3;
+      const view = {
+        x0: Math.min(ne.x, sw.x) - pad,
+        x1: Math.max(ne.x, sw.x) + pad,
+        y0: Math.min(ne.y, sw.y) - pad,
+        y1: Math.max(ne.y, sw.y) + pad,
+      };
+
+      // Grid cells covered by the visible part of the track.
+      const trackCells = new Set();
+      let previous = null;
+      ctx.pts.forEach((point) => {
+        if (!point) {
+          previous = null;
+          return;
+        }
+        const current = toWorld(point);
+        if (previous) {
+          markSegment(trackCells, previous, current, view);
+        }
+        previous = current;
+      });
+      const trackHits = (rect) => {
+        let hits = 0;
+        const x1 = Math.floor(rect.x1 / PHOTO_CELL);
+        const y1 = Math.floor(rect.y1 / PHOTO_CELL);
+        for (let cx = Math.floor(rect.x0 / PHOTO_CELL); cx <= x1; cx++) {
+          for (let cy = Math.floor(rect.y0 / PHOTO_CELL); cy <= y1; cy++) {
+            if (trackCells.has(cx * PHOTO_KEY + cy)) {
+              hits++;
+            }
+          }
+        }
+        return hits;
+      };
+      const overlap = (a, b) =>
+        a.x0 < b.x1 + 4 && a.x1 > b.x0 - 4 && a.y0 < b.y1 + 4 && a.y1 > b.y0 - 4;
+
       const placed = [];
       overlays.forEach((overlay) => {
-        const world = projection.fromLatLngToPoint(overlay.latlng);
-        const x = world.x * scale;
-        const y = world.y * scale;
-        const host = placed.find(
-          (p) =>
-            Math.abs(p.x - x) < stackDistance &&
-            Math.abs(p.y - y) < stackDistance,
-        );
-        if (host) {
-          host.count++;
-          overlay.setStack(true, 0);
-        } else {
-          placed.push({ overlay, x, y, count: 0 });
+        const w = toWorld(overlay.latlng);
+        if (w.x < view.x0 || w.x > view.x1 || w.y < view.y0 || w.y > view.y1) {
+          overlay.setStack(false, []);
+          overlay.setSpot(spots[0]);
+          return;
         }
+        const same = placed.find(
+          (p) =>
+            Math.abs(p.x - w.x) < size * 0.4 && Math.abs(p.y - w.y) < size * 0.4,
+        );
+        if (same) {
+          same.members.push(overlay);
+          overlay.setStack(true, []);
+          return;
+        }
+        let best = null;
+        spots.forEach((spot, i) => {
+          const rect = {
+            x0: w.x + spot.dx - half,
+            x1: w.x + spot.dx + half,
+            y0: w.y + spot.dy - half,
+            y1: w.y + spot.dy + half,
+          };
+          if (placed.some((p) => overlap(p.rect, rect))) {
+            return;
+          }
+          const score = trackHits(rect) * 10 + i;
+          if (!best || score < best.score) {
+            best = { spot, rect, score };
+          }
+        });
+        if (best) {
+          placed.push({
+            overlay,
+            x: w.x,
+            y: w.y,
+            rect: best.rect,
+            spot: best.spot,
+            members: [],
+          });
+          return;
+        }
+        let host = null;
+        let hostDistance = Infinity;
+        placed.forEach((p) => {
+          const d = Math.hypot(p.x - w.x, p.y - w.y);
+          if (d < hostDistance) {
+            host = p;
+            hostDistance = d;
+          }
+        });
+        if (host) {
+          host.members.push(overlay);
+        }
+        overlay.setStack(true, []);
       });
-      placed.forEach((p) => p.overlay.setStack(false, p.count));
+      placed.forEach((p) => {
+        p.overlay.setSpot(p.spot);
+        p.overlay.setStack(false, p.members);
+      });
+      if (gridHost && !gridHost.members.length) {
+        closeGrid();
+      }
     };
     const scheduleDeclutter = () => {
       if (!pending) {
@@ -886,31 +1169,17 @@
       }
       const item = items[next++];
       const probe = new Image();
-      const done = () => loadNext();
       probe.onload = () => {
-        const overlay = new ImageOverlay(
-          ctx.map,
-          item.position,
-          item.src,
-          item.label,
-          () => {
-            const zoom = ctx.map.getZoom();
-            if (overlay.count > 0 && isNumber(zoom) && zoom < 18) {
-              ctx.map.panTo(overlay.latlng);
-              ctx.map.setZoom(Math.min(18, zoom + 2));
-            } else if (item.anchor) {
-              openImageLink(item.anchor);
-            }
-          },
-        );
+        const overlay = new ImageOverlay(ctx.map, item.position, item, handlers);
+        overlay.setSpot(spots[0]);
         overlays.push(overlay);
         if (!visible) {
           overlay.setVisible(false);
         }
         scheduleDeclutter();
-        done();
+        loadNext();
       };
-      probe.onerror = done;
+      probe.onerror = loadNext;
       probe.src = item.src;
     };
     for (let i = 0; i < IMAGE_CONCURRENCY; i++) {
@@ -923,6 +1192,7 @@
     );
     button.addEventListener("click", () => {
       visible = !visible;
+      closeGrid();
       overlays.forEach((o) => o.setVisible(visible));
       const label = visible
         ? I18N.hideImages || "Hide Images"
@@ -1413,6 +1683,203 @@
     },
   ];
 
+  // The chart draws at most this many points per series; the zoom statistics use the full data.
+  const MAX_CHART_POINTS = 2000;
+  // Segments slower than this (m/s) do not count as moving; same limit as the PHP summary.
+  const MOVING_SPEED = 0.5;
+
+  /** Index of the first element of the ascending `values` that is >= `target` (or > when `strict`). */
+  function bound(values, target, strict) {
+    let lo = 0;
+    let hi = values.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (strict ? values[mid] <= target : values[mid] < target) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
+  }
+
+  /** Speed in m/s to the chosen unit; mirrors wpgpxmaps_convert_speed() (paces are decimal minutes). */
+  function convertSpeed(mps, code) {
+    switch (String(code)) {
+      case "1":
+        return mps * 3.6;
+      case "2":
+        return mps * 2.2369362920544025;
+      case "5":
+        return mps * 1.94384449;
+      case "3":
+      case "4":
+      case "6": {
+        if (!(mps > 0)) {
+          return null;
+        }
+        const meters = { 3: 1000, 4: 1609.344, 6: 100 }[String(code)];
+        const minutes = meters / mps / 60;
+        return minutes > 60 ? null : minutes;
+      }
+      default:
+        return mps;
+    }
+  }
+
+  /** Formats a value of a chart series (null becomes a dash). */
+  function fmtValue(def, value) {
+    if (!isNumber(value)) {
+      return "-";
+    }
+    return (def.pace ? fmtPace(value) : fmt(value, def.dec)) + def.suffix;
+  }
+
+  /**
+   * Statistics of the distance range [minX, maxX] from the full (undecimated) data. `rows` holds the
+   * data indices that have a distance. Returns tiles as [cssClass, label, text].
+   */
+  function zoomStats(cfg, data, rows, fullDist, minX, maxX) {
+    const lo = bound(fullDist, minX, false);
+    const hi = bound(fullDist, maxX, true) - 1;
+    if (hi <= lo) {
+      return [];
+    }
+    const units = cfg.units;
+    const tiles = [];
+    const distDec = units.distance === "m" ? 0 : 2;
+    tiles.push([
+      "totlen",
+      I18N.distance || "Distance",
+      `${fmt(fullDist[hi] - fullDist[lo], distDec)} ${units.distance}`,
+    ]);
+
+    const time = Array.isArray(data.time) ? data.time : [];
+    const t0 = time[rows[lo]];
+    const t1 = time[rows[hi]];
+    if (isNumber(t0) && isNumber(t1) && t1 > t0) {
+      tiles.push([
+        "totaltime",
+        I18N.duration || "Duration",
+        fmtDuration(t1 - t0),
+      ]);
+      let movingTime = 0;
+      let movingDist = 0;
+      for (let j = lo; j < hi; j++) {
+        const a = rows[j];
+        const b = rows[j + 1];
+        const dt = isNumber(time[a]) && isNumber(time[b]) ? time[b] - time[a] : 0;
+        const dm = (data.dist[b] - data.dist[a]) / (units.distFactor || 1);
+        if (dt > 0 && dm / dt > MOVING_SPEED) {
+          movingTime += dt;
+          movingDist += dm;
+        }
+      }
+      if (movingTime > 0) {
+        const value = convertSpeed(movingDist / movingTime, units.speedCode);
+        let text = "-";
+        if (value !== null) {
+          text = `${units.paceSpeed ? fmtPace(value) : fmt(value, 1)} ${units.speed}`;
+        }
+        tiles.push(["avgspeed", I18N.averageSpeed || "Average speed", text]);
+      }
+    }
+
+    const ele = Array.isArray(data.ele) ? data.ele : [];
+    if (ele.length) {
+      // Same hysteresis as the PHP totals: only changes of at least the noise threshold count.
+      const threshold = (Number(cfg.eleThreshold) || 0) * (units.eleFactor || 1);
+      let ref = null;
+      let up = 0;
+      let down = 0;
+      let min = Infinity;
+      let max = -Infinity;
+      for (let j = lo; j <= hi; j++) {
+        const value = ele[rows[j]];
+        if (!isNumber(value)) {
+          continue;
+        }
+        min = Math.min(min, value);
+        max = Math.max(max, value);
+        if (ref === null) {
+          ref = value;
+        } else if (value !== ref && Math.abs(value - ref) >= threshold) {
+          if (value > ref) {
+            up += value - ref;
+          } else {
+            down += ref - value;
+          }
+          ref = value;
+        }
+      }
+      if (min <= max) {
+        const eleText = (v) => `${fmt(v, 0)} ${units.elevation}`;
+        tiles.push(["totaleleup", I18N.ascent || "Ascent", eleText(up)]);
+        tiles.push(["totaleledown", I18N.descent || "Descent", eleText(down)]);
+        tiles.push(["minele", I18N.minAltitude || "Min altitude", eleText(min)]);
+        tiles.push(["maxele", I18N.maxAltitude || "Max altitude", eleText(max)]);
+      }
+    }
+
+    [
+      ["hr", "heartRate", 0, ""],
+      ["cad", "cadence", 0, ""],
+      ["atemp", "atemp", 1, "\u00B0C"],
+    ].forEach(([key, label, dec, suffix]) => {
+      const values = Array.isArray(data[key]) ? data[key] : [];
+      let sum = 0;
+      let count = 0;
+      for (let j = lo; j <= hi; j++) {
+        const value = values[rows[j]];
+        if (isNumber(value)) {
+          sum += value;
+          count++;
+        }
+      }
+      if (count) {
+        tiles.push([
+          `avg${key}`,
+          `${I18N[label] || label} ${I18N.avgLabel || "avg"}`,
+          fmt(sum / count, dec) + suffix,
+        ]);
+      }
+    });
+    return tiles;
+  }
+
+  function renderSelection(box, cfg, tiles, minX, maxX) {
+    clear(box);
+    if (!tiles.length) {
+      box.hidden = true;
+      return;
+    }
+    const dec = cfg.units.distance === "m" ? 0 : 2;
+    const head = document.createElement("div");
+    head.className = "wpgpxmaps_zoomhead";
+    const title = document.createElement("span");
+    title.textContent = I18N.zoom || "Zoom";
+    const range = document.createElement("b");
+    range.textContent = `${fmt(minX, dec)} \u2013 ${fmt(maxX, dec)} ${cfg.units.distance}`;
+    head.append(title, range);
+
+    const grid = document.createElement("div");
+    grid.className = "wpgpxmaps_summary";
+    tiles.forEach(([cls, label, text]) => {
+      const tile = document.createElement("span");
+      tile.className = cls;
+      const l = document.createElement("span");
+      l.className = "summarylabel";
+      l.textContent = label;
+      const v = document.createElement("span");
+      v.className = "summaryvalue";
+      v.textContent = text;
+      tile.append(l, v);
+      grid.appendChild(tile);
+    });
+    box.append(head, grid);
+    box.hidden = false;
+  }
+
   function setupChart(ctx) {
     const { cfg } = ctx;
     const container = byId(`hchart_${cfg.id}`);
@@ -1431,23 +1898,44 @@
     }
 
     const units = cfg.units;
-    const distFmt = {
-      suffix: units.distance,
-      dec: units.distance === "m" ? 0 : 1,
-    };
+    const distDec = units.distance === "m" ? 0 : 1;
     const range = cfg.range || {};
 
-    // Chart rows are the points with a known distance; rowToIndex maps them back to the map index.
-    const rowToIndex = [];
-    const indexToRow = new Map();
+    // Rows are the data indices that have a distance; the chart draws an evenly spaced subset of
+    // them (rowToIndex) while the statistics read every row.
+    const rows = [];
     data.dist.forEach((d, i) => {
       if (isNumber(d)) {
-        indexToRow.set(i, rowToIndex.length);
-        rowToIndex.push(i);
+        rows.push(i);
       }
     });
+    if (!rows.length) {
+      container.style.display = "none";
+      return;
+    }
+    const fullDist = rows.map((i) => data.dist[i]);
+    const rowToIndex = [];
+    const drawn = rows.length > MAX_CHART_POINTS ? MAX_CHART_POINTS : rows.length;
+    for (let k = 0; k < drawn; k++) {
+      rowToIndex.push(
+        rows[drawn === 1 ? 0 : Math.round((k * (rows.length - 1)) / (drawn - 1))],
+      );
+    }
+
+    /** Nearest drawn row of a map point index (the chart may draw fewer points than the map has). */
+    ctx.rowForIndex = (index) => {
+      const at = bound(rowToIndex, index, false);
+      if (at <= 0) {
+        return 0;
+      }
+      if (at >= rowToIndex.length) {
+        return rowToIndex.length - 1;
+      }
+      return index - rowToIndex[at - 1] <= rowToIndex[at] - index ? at - 1 : at;
+    };
 
     const yAxis = [];
+    const axisMeta = [];
     const series = [];
     SERIES.forEach((def) => {
       const values = data[def.key];
@@ -1458,24 +1946,46 @@
       if (def.key === "ele") {
         fmtDef = { suffix: ` ${units.elevation}`, dec: 0 };
       } else if (def.key === "speed") {
-        fmtDef = { suffix: ` ${units.speed}`, dec: speedDecimals(cfg) };
+        fmtDef = {
+          suffix: ` ${units.speed}`,
+          dec: speedDecimals(cfg),
+          pace: Boolean(units.paceSpeed),
+        };
       } else {
         fmtDef = { suffix: def.suffix, dec: def.dec };
       }
+      const color = cfg.colorsChart[def.color];
+      const unit = fmtDef.suffix.trim();
+      const label = I18N[def.label] || def.label;
+      const first = yAxis.length === 0;
 
-      const rows = rowToIndex.map((i) => [
-        data.dist[i],
-        isNumber(values[i]) ? values[i] : null,
-      ]);
+      let min = Infinity;
+      let max = -Infinity;
+      rows.forEach((i) => {
+        const v = values[i];
+        if (isNumber(v)) {
+          min = Math.min(min, v);
+          max = Math.max(max, v);
+        }
+      });
+
       const axis = {
         title: { text: null },
+        opposite: def.opposite,
+        lineWidth: 0,
+        gridLineWidth: first ? 1 : 0,
         labels: {
           formatter() {
-            return fmt(this.value, fmtDef.dec) + fmtDef.suffix;
+            return fmtDef.pace
+              ? fmtPace(this.value)
+              : fmt(this.value, Math.min(fmtDef.dec, 1));
           },
         },
-        opposite: def.opposite,
       };
+      if (!def.opposite) {
+        axis.labels.align = "right";
+        axis.labels.x = -8;
+      }
 
       const from =
         def.key === "ele"
@@ -1489,35 +1999,62 @@
           : def.key === "speed"
             ? range.speed && range.speed[1]
             : null;
-      const numeric = rows.map((r) => r[1]).filter(isNumber);
       if (isNumber(from)) {
         axis.min = from;
         axis.startOnTick = false;
-      } else if (def.key === "ele" && numeric.length) {
-        axis.min = numeric.reduce((a, b) => (b < a ? b : a));
+      } else if (def.key === "ele" && min <= max) {
+        // A little air above and below so the line never touches the plot edges.
+        axis.min = min - Math.max((max - min) * 0.08, 2);
+        axis.startOnTick = false;
       }
       if (isNumber(to)) {
         axis.max = to;
         axis.endOnTick = false;
-      } else if (def.key === "ele" && numeric.length) {
-        axis.max = numeric.reduce((a, b) => (b > a ? b : a));
-      }
-      if (def.key === "ele") {
-        axis.labels.align = "right";
-        axis.labels.x = -16;
-        axis.labels.reserveSpace = true;
+      } else if (def.key === "ele" && min <= max) {
+        axis.max = max + Math.max((max - min) * 0.08, 2);
+        axis.endOnTick = false;
       }
 
       yAxis.push(axis);
-      series.push({
-        name: I18N[def.label] || def.label,
-        lineWidth: 1,
-        marker: { radius: 0 },
-        data: rows,
-        color: cfg.colorsChart[def.color],
+      axisMeta.push({ color, first });
+      const point = rowToIndex.map((i) => [
+        data.dist[i],
+        isNumber(values[i]) ? values[i] : null,
+      ]);
+      const entry = {
+        type: first && def.key === "ele" ? "area" : "line",
+        name: unit ? `${label} (${unit})` : label,
+        lineWidth: first ? 2 : 1.5,
+        connectNulls: true,
+        marker: {
+          enabled: false,
+          states: {
+            hover: {
+              enabled: true,
+              radius: 4,
+              lineWidth: 2,
+              lineColor: "#ffffff",
+              fillColor: color,
+            },
+          },
+        },
+        states: { hover: { lineWidthPlus: 0 } },
+        data: point,
+        color,
         yAxis: yAxis.length - 1,
-        custom: { fmt: fmtDef, key: def.key },
-      });
+        custom: { fmt: fmtDef, label },
+      };
+      if (entry.type === "area") {
+        entry.threshold = null;
+        entry.fillColor = {
+          linearGradient: { x1: 0, y1: 0, x2: 0, y2: 1 },
+          stops: [
+            [0, withAlpha(color, 0.28)],
+            [1, withAlpha(color, 0)],
+          ],
+        };
+      }
+      series.push(entry);
     });
 
     if (!series.length) {
@@ -1531,6 +2068,7 @@
       // Only the live zoom selection lives here; whole-track values belong to the summary.
       selectionBox = document.createElement("div");
       selectionBox.className = "wpgpxmaps_selection";
+      selectionBox.hidden = true;
       report.appendChild(selectionBox);
     }
 
@@ -1538,99 +2076,150 @@
       if (!selectionBox) {
         return undefined;
       }
-      clear(selectionBox);
       const axis = event && event.xAxis && event.xAxis[0];
-      if (!axis) {
+      if (!axis || event.resetSelection) {
+        clear(selectionBox);
+        selectionBox.hidden = true;
         return undefined;
       }
-      const addLine = (text) => {
-        const line = document.createElement("div");
-        line.textContent = text;
-        selectionBox.appendChild(line);
-      };
-      addLine(
-        `${I18N.zoom || "Zoom"}: ${fmt(axis.min, distFmt.dec)} ${distFmt.suffix} -> ${fmt(axis.max, distFmt.dec)} ${distFmt.suffix}`,
+      const minX = Math.max(axis.min, fullDist[0]);
+      const maxX = Math.min(axis.max, fullDist[fullDist.length - 1]);
+      renderSelection(
+        selectionBox,
+        cfg,
+        zoomStats(cfg, data, rows, fullDist, minX, maxX),
+        minX,
+        maxX,
       );
-      ctx.chart.series.forEach((s) => {
-        let sum = 0;
-        let count = 0;
-        s.options.data.forEach((row) => {
-          if (row[0] >= axis.min && row[0] <= axis.max && isNumber(row[1])) {
-            sum += row[1];
-            count++;
-          }
-        });
-        if (count) {
-          const f = s.options.custom.fmt;
-          addLine(
-            `${s.name} ${I18N.avgLabel || "avg"}: ${fmt(sum / count, f.dec)}${f.suffix}`,
-          );
-        }
-      });
       return undefined;
     };
 
-    // Follow the theme's text colour so labels stay readable on dark pages.
-    const textColor = window.getComputedStyle(container).color || "#333333";
-    const lineColor = "rgba(128, 128, 128, 0.35)";
-    const labelStyle = { color: textColor };
-    yAxis.forEach((axis) => {
-      axis.labels.style = labelStyle;
-      axis.gridLineColor = lineColor;
+    const readTheme = () => ({
+      ink: cssVar(ctx.root, "--wpgpxmaps-ink", "#484848"),
+      strong: cssVar(ctx.root, "--wpgpxmaps-ink-strong", "#1d1d1d"),
+      muted: cssVar(ctx.root, "--wpgpxmaps-muted", "#6b6b6b"),
+      line: cssVar(ctx.root, "--wpgpxmaps-line", "#e6e6e6"),
+      surface: cssVar(ctx.root, "--wpgpxmaps-surface", "#ffffff"),
+      accent: cssVar(ctx.root, "--wpgpxmaps-accent", "#25ceff"),
+      accentStrong: cssVar(ctx.root, "--wpgpxmaps-accent-strong", "#0099cc"),
+    });
+
+    // Everything that depends on the page theme; applied at creation and after a light/dark switch.
+    const themeOptions = (t) => ({
+      chart: {
+        selectionMarkerFill: withAlpha(t.accent, 0.15),
+        zooming: {
+          resetButton: {
+            theme: {
+              fill: t.surface,
+              stroke: t.line,
+              "stroke-width": 1,
+              r: 4,
+              padding: 6,
+              style: { color: t.ink, fontSize: "11px", fontWeight: "600" },
+              states: {
+                hover: {
+                  fill: t.accentStrong,
+                  stroke: t.accentStrong,
+                  style: { color: "#ffffff" },
+                },
+              },
+            },
+          },
+        },
+      },
+      xAxis: {
+        lineColor: t.line,
+        tickColor: t.line,
+        crosshair: { width: 1, color: t.muted, dashStyle: "ShortDash" },
+        labels: { style: { color: t.muted, fontSize: "11px" } },
+      },
+      yAxis: axisMeta.map((meta) => ({
+        gridLineColor: t.line,
+        labels: {
+          style: { color: meta.first ? t.muted : meta.color, fontSize: "11px" },
+        },
+      })),
+      legend: {
+        itemStyle: { color: t.ink, fontSize: "11px", fontWeight: "600" },
+        itemHoverStyle: { color: t.strong },
+        itemHiddenStyle: { color: t.muted },
+      },
     });
 
     const options = {
       chart: {
-        type: "area",
+        type: "line",
         backgroundColor: "transparent",
-        zooming: { type: "x" },
+        spacing: [12, 16, 8, 8],
+        style: { fontFamily: "inherit" },
+        zooming: {
+          type: "x",
+          resetButton: { position: { align: "right", x: -8, y: 8 } },
+        },
         events: { selection: onSelection },
       },
       title: { text: null },
       lang: { resetZoom: I18N.resetZoom || "Reset zoom" },
       xAxis: {
-        lineColor,
-        tickColor: lineColor,
+        tickLength: 4,
         labels: {
-          style: labelStyle,
           formatter() {
-            return fmt(this.value, distFmt.dec) + distFmt.suffix;
+            return fmt(this.value, distDec) + units.distance;
           },
         },
       },
       yAxis,
       legend: {
-        align: "center",
+        align: "left",
         verticalAlign: "top",
-        y: -5,
-        floating: true,
-        borderWidth: 0,
-        itemStyle: { color: textColor },
-        itemHoverStyle: { color: textColor },
+        floating: false,
+        itemDistance: 20,
+        margin: 12,
+        symbolHeight: 8,
+        symbolWidth: 8,
+        symbolRadius: 0,
       },
       tooltip: {
         shared: true,
-        crosshairs: true,
+        useHTML: true,
+        backgroundColor: "rgba(29, 29, 29, 0.94)",
+        borderWidth: 0,
+        borderRadius: 4,
+        shadow: false,
+        padding: 10,
+        style: { color: "#ffffff" },
         formatter() {
-          let text = `<b>${esc(fmt(this.x, distFmt.dec) + distFmt.suffix)}</b><br />`;
-          this.points.forEach((p) => {
-            const f = p.series.userOptions.custom.fmt;
-            text += `${esc(p.series.name)}: ${esc(fmt(p.y, f.dec) + f.suffix)}<br />`;
+          const points = this.points || [];
+          const box = document.createElement("div");
+          box.className = "wpgpxmaps_tt";
+          const head = document.createElement("div");
+          head.className = "wpgpxmaps_tt_head";
+          head.textContent = fmt(this.x, distDec) + units.distance;
+          const index = points.length ? rowToIndex[points[0].point.index] : -1;
+          const seconds = Array.isArray(data.time) ? data.time[index] : null;
+          if (isNumber(seconds)) {
+            const when = document.createElement("span");
+            when.textContent = fmtDuration(seconds);
+            head.appendChild(when);
+          }
+          box.appendChild(head);
+          points.forEach((p) => {
+            const custom = p.series.userOptions.custom;
+            const row = document.createElement("div");
+            row.className = "wpgpxmaps_tt_row";
+            const swatch = document.createElement("i");
+            swatch.className = "wpgpxmaps_tt_sw";
+            swatch.style.background = p.series.color;
+            const value = document.createElement("b");
+            value.textContent = fmtValue(custom.fmt, p.y);
+            row.append(swatch, document.createTextNode(custom.label), value);
+            box.appendChild(row);
           });
-          return text;
+          return box.outerHTML;
         },
       },
       plotOptions: {
-        area: {
-          fillOpacity: 0.1,
-          connectNulls: true,
-          marker: {
-            enabled: false,
-            symbol: "circle",
-            radius: 2,
-            states: { hover: { enabled: true } },
-          },
-        },
         series: {
           point: {
             events: {
@@ -1649,18 +2238,12 @@
     };
 
     ctx.chart = window.Highcharts.chart(container, options);
-    ctx.indexToRow = indexToRow;
 
-    // Re-read the (possibly changed) text colour after a light/dark switch.
+    // Re-read the (possibly changed) theme colours, e.g. after a light/dark switch.
     ctx.themeChart = () => {
-      const color = window.getComputedStyle(container).color || "#333333";
-      const style = { color };
-      ctx.chart.update({
-        xAxis: { labels: { style } },
-        yAxis: yAxis.map(() => ({ labels: { style } })),
-        legend: { itemStyle: style, itemHoverStyle: style },
-      });
+      ctx.chart.update(themeOptions(readTheme()), true);
     };
+    ctx.themeChart();
   }
 
   /**
