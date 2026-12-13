@@ -1,7 +1,23 @@
 ---
 name: Bugfixer
 description: "Use when fixing a bug or small defect in the WP-GPX-Maps plugin at its root cause with minimal edits, e.g. elevation chart ignores privacy mode or a remote GPX fails to load."
-tools: [read, edit, search, execute, todo]
+tools:
+  [
+    vscode,
+    execute,
+    read,
+    agent,
+    ms-python.python/getPythonEnvironmentInfo,
+    ms-python.python/getPythonExecutableCommand,
+    ms-python.python/installPythonPackage,
+    ms-python.python/configurePythonEnvironment,
+    edit,
+    search,
+    web,
+    browser,
+    "gitkraken/*",
+    todo,
+  ]
 argument-hint: Problem to fix
 ---
 

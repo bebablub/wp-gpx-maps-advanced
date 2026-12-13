@@ -227,6 +227,14 @@ function wpgpxmaps_chart_series(array $track, array $o): array
 }
 
 /**
+ * Columns for $count tiles on rows of at most $max, so the rows are filled evenly (12 tiles: 2 x 6).
+ */
+function wpgpxmaps_tile_columns(int $count, int $max): int
+{
+    return max(1, (int) ceil($count / max(1, (int) ceil($count / $max))));
+}
+
+/**
  * Summary table below the chart.
  */
 function wpgpxmaps_summary_html(array $track, array $o, string $r): string
@@ -279,7 +287,10 @@ function wpgpxmaps_summary_html(array $track, array $o, string $r): string
         }
     }
 
-    return $rows ? '<div id="wpgpxmaps_summary_' . esc_attr($r) . '" class="wpgpxmaps_summary" role="group" aria-label="' . esc_attr__('Track summary', 'wp-gpx-maps') . '">' . implode('', $rows) . '</div>' : '';
+    $n = count($rows);
+    $cols = sprintf('--wpgpxmaps-cols:%d;--wpgpxmaps-cols-md:%d;--wpgpxmaps-cols-sm:%d', wpgpxmaps_tile_columns($n, 6), wpgpxmaps_tile_columns($n, 4), wpgpxmaps_tile_columns($n, 2));
+
+    return $rows ? '<div id="wpgpxmaps_summary_' . esc_attr($r) . '" class="wpgpxmaps_summary" style="' . esc_attr($cols) . '" role="group" aria-label="' . esc_attr__('Track summary', 'wp-gpx-maps') . '">' . implode('', $rows) . '</div>' : '';
 }
 
 /**
@@ -367,6 +378,9 @@ function handle_WP_GPX_Maps_Shortcodes($attr, $content = '', $tag = ''): string
         }
     }
 
+    // First and last timestamp of the (privacy trimmed) track for the start/end marker tooltips.
+    $stamps = array_values(array_filter($track['dt'], static fn($v) => null !== $v));
+
     $config = array(
         'id' => $r,
         'mapType' => $o['mtype'],
@@ -410,6 +424,10 @@ function handle_WP_GPX_Maps_Shortcodes($attr, $content = '', $tag = ''): string
             'gps' => $o['icon_gps'],
         ),
         'extremes' => $extremes,
+        'times' => array(
+            'start' => $stamps ? (int) $stamps[0] : null,
+            'end' => $stamps ? (int) $stamps[count($stamps) - 1] : null,
+        ),
         'waypoints' => $waypoints,
         'arrowKm' => $o['arrows_km'],
         'scrollWheel' => $o['zoomwheel'],

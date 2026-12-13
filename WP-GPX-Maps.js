@@ -317,7 +317,7 @@
   // shapes; the pin is one SVG image, so Advanced and classic markers look the same.
   const PIN_GLYPHS = {
     altitude:
-      '<path d="M1 21 9 9l4 6 3-4 7 10z"/><path d="M9 9V3" stroke="#fff" stroke-width="2"/><path d="M9 3l7 2.5L9 8z"/>',
+      '<path d="M1 21 8 5l4.5 8.5L16 8.5 23 21z"/>',
     speed: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
     start: '<path d="M7 4l13 8-13 8z"/>',
     end: '<path d="M5 3h2v18H5z"/><path d="M7 4h4v3H7zM15 4h4v3h-4zM11 7h4v3h-4zM7 10h4v3H7zM15 10h4v3h-4z"/>',
@@ -377,6 +377,9 @@
         zIndex: o.zIndex,
         content,
       });
+      if (o.passive) {
+        m.style.pointerEvents = "none";
+      }
       return {
         raw: m,
         setPosition: (p) => {
@@ -399,6 +402,7 @@
       position: o.position,
       title: o.title || "",
       zIndex: o.zIndex,
+      clickable: !o.passive,
     };
     if (o.pin) {
       options.icon = {
@@ -431,12 +435,35 @@
     };
   }
 
-  function openInfo(map, marker, content) {
+  /** `compact` is the small hover variant: no close button and no map panning. */
+  function openInfo(map, marker, content, compact) {
     if (infoWindow) {
       infoWindow.close();
     }
-    infoWindow = new google.maps.InfoWindow({ content });
+    infoWindow = new google.maps.InfoWindow({
+      content,
+      maxWidth: 220,
+      shouldFocus: false,
+      headerDisabled: Boolean(compact),
+      disableAutoPan: Boolean(compact),
+    });
     infoWindow.open({ map, anchor: marker.raw });
+  }
+
+  /** Date and time of a Unix timestamp in the site's time zone (browser zone as fallback). */
+  function fmtDateTime(seconds) {
+    const options = { dateStyle: "medium", timeStyle: "short" };
+    const date = new Date(seconds * 1000);
+    try {
+      return new Intl.DateTimeFormat(
+        undefined,
+        SETTINGS.timezone
+          ? { ...options, timeZone: SETTINGS.timezone }
+          : options,
+      ).format(date);
+    } catch (e) {
+      return new Intl.DateTimeFormat(undefined, options).format(date);
+    }
   }
 
   function closeInfo() {
@@ -669,6 +696,17 @@
         return this._members;
       }
 
+      get spot() {
+        return this._spot;
+      }
+
+      /** Adds an element (the expanded grid) to the bubble, positioned relative to the photo. */
+      mount(el) {
+        if (this._wrap) {
+          this._wrap.appendChild(el);
+        }
+      }
+
       focus() {
         if (this._img) {
           this._img.focus();
@@ -745,6 +783,7 @@
         }
         this._wrap.style.display = this._visible && !this._stacked ? "" : "none";
         const count = this._members.length;
+        this._wrap.classList.toggle("is-group", count > 0);
         this._badge.style.display = count > 0 ? "" : "none";
         this._badge.textContent = `+${count}`;
         if (count > 0) {
@@ -952,29 +991,90 @@
         ctx.map.setZoom(Math.max(ctx.map.getZoom() || 0, 17));
       }
     };
+    // The bubble grows into a grid with all its photos: the host's thumbnail stays where it is and
+    // the others are added next to it, away from the tail and inside the map.
+    const frame = parseFloat(cssVar(root, "--wpgpxmaps-img-border-width", "2")) || 2;
+    const gridSize = parseFloat(cssVar(root, "--wpgpxmaps-grid-size", "76")) || 76;
     const openGrid = (host, focus) => {
       closeGrid();
       const group = [host, ...host.members];
+      const spot = host.spot;
+      const point = host.bubblePoint();
+      const boxW = mapBox.clientWidth;
+      const boxH = mapBox.clientHeight;
+      // Bigger than the bubble, but never larger than the map.
+      const cell = Math.max(
+        size - frame * 2,
+        Math.min(gridSize, boxW - 16 - frame * 2, boxH - 16 - frame * 2),
+      );
+      const maxCols = Math.max(
+        1,
+        Math.floor((boxW - 8 - frame * 2 + frame) / (cell + frame)),
+      );
+      const cols = Math.min(group.length, 5, maxCols);
+      const rows = Math.ceil(group.length / cols);
+      const width = cols * cell + (cols - 1) * frame + frame * 2;
+      const height = Math.min(
+        rows * cell + (rows - 1) * frame + frame * 2,
+        Math.max(size, boxH - 8),
+      );
+
+      let right = spot.dx >= 0;
+      let down = spot.angle !== -90;
+      if (point) {
+        const fitsRight = point.x - half + width <= boxW - 4;
+        const fitsLeft = point.x + half - width >= 4;
+        if (right && !fitsRight && fitsLeft) {
+          right = false;
+        } else if (!right && !fitsLeft && fitsRight) {
+          right = true;
+        }
+        const fitsDown = point.y - half + height <= boxH - 4;
+        const fitsUp = point.y + half - height >= 4;
+        if (down && !fitsDown && fitsUp) {
+          down = false;
+        } else if (!down && !fitsUp && fitsDown) {
+          down = true;
+        }
+      }
+
       const el = document.createElement("div");
       el.className = "wpgpxmaps_photo_grid";
       el.setAttribute("role", "dialog");
       el.setAttribute("aria-label", I18N.photos || "Photos");
-      el.style.setProperty(
-        "--wpgpxmaps-cols",
-        String(Math.min(group.length, group.length > 12 ? 5 : 4)),
-      );
-      group.forEach((overlay) => {
-        const cell = document.createElement("button");
-        cell.type = "button";
-        cell.className = "wpgpxmaps_photo_cell";
-        cell.title = overlay.item.label;
-        cell.setAttribute("aria-label", overlay.item.label);
+      let left = right ? spot.dx - half : spot.dx + half - width;
+      let top = down ? spot.dy - half : spot.dy + half - height;
+      if (point) {
+        // Neither side fits: slide the grid back into the map.
+        const x = point.x - spot.dx + left;
+        const y = point.y - spot.dy + top;
+        left += Math.min(Math.max(x, 4), Math.max(4, boxW - 4 - width)) - x;
+        top += Math.min(Math.max(y, 4), Math.max(4, boxH - 4 - height)) - y;
+      }
+      el.style.left = `${left}px`;
+      el.style.top = `${top}px`;
+      el.style.width = `${width}px`;
+      el.style.height = `${height}px`;
+      el.style.gridTemplateColumns = `repeat(${cols}, ${cell}px)`;
+      el.style.gridAutoRows = `${cell}px`;
+      el.style.transformOrigin = `${right ? "0" : "100%"} ${down ? "0" : "100%"}`;
+      group.forEach((overlay, k) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "wpgpxmaps_photo_cell";
+        button.title = overlay.item.label;
+        button.setAttribute("aria-label", overlay.item.label);
+        // The host (k = 0) takes the corner its thumbnail is in; the rest fills in from there.
+        const col = k % cols;
+        const row = Math.floor(k / cols);
+        button.style.gridColumn = String((right ? col : cols - 1 - col) + 1);
+        button.style.gridRow = String((down ? row : rows - 1 - row) + 1);
         const thumb = document.createElement("img");
         thumb.src = overlay.item.src;
         thumb.alt = "";
-        cell.appendChild(thumb);
-        cell.addEventListener("click", () => pick(overlay.item));
-        el.appendChild(cell);
+        button.appendChild(thumb);
+        button.addEventListener("click", () => pick(overlay.item));
+        el.appendChild(button);
       });
       el.addEventListener("mouseenter", clearTimers);
       el.addEventListener("mouseleave", scheduleClose);
@@ -984,21 +1084,9 @@
           host.focus();
         }
       });
-      mapBox.appendChild(el);
+      host.mount(el);
       grid = el;
       gridHost = host;
-
-      const point = host.bubblePoint();
-      if (point) {
-        const width = el.offsetWidth;
-        const height = el.offsetHeight;
-        let top = point.y - half - 8 - height;
-        if (top < 4) {
-          top = point.y + half + 8;
-        }
-        el.style.left = `${Math.max(4, Math.min(point.x - width / 2, mapBox.clientWidth - width - 4))}px`;
-        el.style.top = `${Math.max(4, Math.min(top, mapBox.clientHeight - height - 4))}px`;
-      }
       if (focus && el.firstChild) {
         el.firstChild.focus();
       }
@@ -1020,7 +1108,7 @@
         window.clearTimeout(leaveTimer);
         if (overlay.members.length && gridHost !== overlay) {
           window.clearTimeout(dwellTimer);
-          dwellTimer = window.setTimeout(() => openGrid(overlay, false), 350);
+          dwellTimer = window.setTimeout(() => openGrid(overlay, false), 500);
         }
       },
       leave: () => {
@@ -1482,23 +1570,42 @@
     const first = pts.find(Boolean);
     const last = [...pts].reverse().find(Boolean);
 
+    const times = cfg.times || {};
+    const addTimeInfo = (marker, title, seconds) => {
+      if (!isNumber(seconds)) {
+        return;
+      }
+      const content = () => infoContent(title, [fmtDateTime(seconds)]);
+      marker.onHover(() => openInfo(map, marker, content(), true), closeInfo);
+      marker.onClick(() => openInfo(map, marker, content()));
+    };
     if (first) {
-      createMarker(map, {
-        position: first,
-        title: I18N.start || "Start",
-        iconUrl: icons.start || "",
-        pin: icons.start ? null : PINS.start,
-        zIndex: 2,
-      });
+      const title = I18N.start || "Start";
+      addTimeInfo(
+        createMarker(map, {
+          position: first,
+          title,
+          iconUrl: icons.start || "",
+          pin: icons.start ? null : PINS.start,
+          zIndex: 2,
+        }),
+        title,
+        times.start,
+      );
     }
     if (last && last !== first) {
-      createMarker(map, {
-        position: last,
-        title: I18N.end || "End",
-        iconUrl: icons.end || "",
-        pin: icons.end ? null : PINS.end,
-        zIndex: 3,
-      });
+      const title = I18N.end || "End";
+      addTimeInfo(
+        createMarker(map, {
+          position: last,
+          title,
+          iconUrl: icons.end || "",
+          pin: icons.end ? null : PINS.end,
+          zIndex: 3,
+        }),
+        title,
+        times.end,
+      );
     }
     if (first) {
       ctx.current = createMarker(map, {
@@ -1506,7 +1613,8 @@
         title: I18N.currentPosition || "",
         iconUrl: icons.current || "",
         dot: true,
-        zIndex: 4,
+        passive: true,
+        zIndex: 1,
       });
     }
 
@@ -1537,7 +1645,7 @@
           `${I18N.altitude || "Altitude"}: ${eleText(extreme.index, isElevation ? extreme.value : null)}`,
           `${I18N.speed || "Speed"}: ${speedText(extreme.index, isElevation ? null : extreme.value)}`,
         ]);
-      marker.onHover(() => openInfo(map, marker, content()), closeInfo);
+      marker.onHover(() => openInfo(map, marker, content(), true), closeInfo);
       marker.onClick(() => openInfo(map, marker, content()));
     };
     addExtreme(
@@ -1847,6 +1955,18 @@
     return tiles;
   }
 
+  /** Columns for `count` tiles on rows of at most `max`, so the rows are filled evenly. */
+  function tileColumns(count, max) {
+    const rows = Math.ceil(count / max);
+    return Math.max(1, Math.ceil(count / rows));
+  }
+
+  function setTileColumns(grid, count) {
+    grid.style.setProperty("--wpgpxmaps-cols", String(tileColumns(count, 6)));
+    grid.style.setProperty("--wpgpxmaps-cols-md", String(tileColumns(count, 4)));
+    grid.style.setProperty("--wpgpxmaps-cols-sm", String(tileColumns(count, 2)));
+  }
+
   function renderSelection(box, cfg, tiles, minX, maxX) {
     clear(box);
     if (!tiles.length) {
@@ -1863,7 +1983,8 @@
     head.append(title, range);
 
     const grid = document.createElement("div");
-    grid.className = "wpgpxmaps_summary";
+    grid.className = "wpgpxmaps_stats";
+    setTileColumns(grid, tiles.length);
     tiles.forEach(([cls, label, text]) => {
       const tile = document.createElement("span");
       tile.className = cls;
@@ -1959,21 +2080,15 @@
       const label = I18N[def.label] || def.label;
       const first = yAxis.length === 0;
 
-      let min = Infinity;
-      let max = -Infinity;
-      rows.forEach((i) => {
-        const v = values[i];
-        if (isNumber(v)) {
-          min = Math.min(min, v);
-          max = Math.max(max, v);
-        }
-      });
-
       const axis = {
         title: { text: null },
         opposite: def.opposite,
         lineWidth: 0,
         gridLineWidth: first ? 1 : 0,
+        // The same tick count on every axis keeps the horizontal lines aligned with all of them.
+        tickAmount: 5,
+        minPadding: 0.04,
+        maxPadding: 0.04,
         labels: {
           formatter() {
             return fmtDef.pace
@@ -2002,16 +2117,9 @@
       if (isNumber(from)) {
         axis.min = from;
         axis.startOnTick = false;
-      } else if (def.key === "ele" && min <= max) {
-        // A little air above and below so the line never touches the plot edges.
-        axis.min = min - Math.max((max - min) * 0.08, 2);
-        axis.startOnTick = false;
       }
       if (isNumber(to)) {
         axis.max = to;
-        axis.endOnTick = false;
-      } else if (def.key === "ele" && min <= max) {
-        axis.max = max + Math.max((max - min) * 0.08, 2);
         axis.endOnTick = false;
       }
 
@@ -2135,7 +2243,7 @@
         labels: { style: { color: t.muted, fontSize: "11px" } },
       },
       yAxis: axisMeta.map((meta) => ({
-        gridLineColor: t.line,
+        gridLineColor: "rgba(128, 128, 128, 0.28)",
         labels: {
           style: { color: meta.first ? t.muted : meta.color, fontSize: "11px" },
         },
