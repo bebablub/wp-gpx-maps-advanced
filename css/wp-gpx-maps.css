@@ -1,6 +1,6 @@
 /*
  * WP-GPX-Maps frontend styles.
- * Flat, slightly edgy look built on a few variables. Override them from the theme, e.g.
+ * Flat look, only the outer corners are rounded; built on a few variables. Override them from the theme, e.g.
  * .wpgpxmaps, .wpgpxmaps_summary { --wpgpxmaps-accent: #e4002b; --wpgpxmaps-radius: 8px; }
  */
 .wpgpxmaps,
@@ -14,8 +14,9 @@
 	--wpgpxmaps-line: #e6e6e6;
 	--wpgpxmaps-surface: #fff;
 	--wpgpxmaps-shine: #f4f4f4;
-	--wpgpxmaps-radius: 0;
-	--wpgpxmaps-radius-sm: 0;
+	--wpgpxmaps-radius: 8px;
+	--wpgpxmaps-radius-sm: 4px;
+	--wpgpxmaps-img-radius: 6px;
 	--wpgpxmaps-photo-frame: #fff;
 	--wpgpxmaps-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
 	--wpgpxmaps-shadow-float: 0 6px 20px rgba(0, 0, 0, 0.18);
@@ -27,10 +28,7 @@
 
 /* ------------------------------------------------------------------ frame */
 
-.wpgpxmaps {
-	clear: both;
-	box-sizing: border-box;
-	overflow: hidden;
+.wpgpxmaps { clear: both; box-sizing: border-box; overflow: hidden; isolation: isolate;
 	margin: 0 0 12px;
 	color: var(--wpgpxmaps-ink);
 	background: var(--wpgpxmaps-surface);
@@ -50,7 +48,7 @@
 /* ------------------------------------------------------------ map photos */
 
 /*
- * A photo sits in a speech bubble beside the track; the tail ends on the photo position (square dot).
+ * A photo sits in a speech bubble beside the track; the tail ends on the photo position (round dot).
  * Override the variables from the theme CSS, e.g. .wpgpxmaps { --wpgpxmaps-img-size: 56px; }
  */
 .wpgpxmaps .wpgpxmaps_photo { position: absolute; width: 0; height: 0; pointer-events: none; }
@@ -63,22 +61,19 @@
 .wpgpxmaps .wpgpxmaps_photo_dot {
 	position: absolute; left: 0; top: 0; width: 10px; height: 10px; box-sizing: border-box;
 	background: var(--wpgpxmaps-accent-strong); border: 2px solid var(--wpgpxmaps-img-border-color, var(--wpgpxmaps-photo-frame));
-	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
-	transform: translate(-50%, -50%);
-}
+	border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3); transform: translate(-50%, -50%); }
 .wpgpxmaps img.myngimages {
 	position: absolute; z-index: 1; cursor: pointer; pointer-events: auto; box-sizing: border-box; max-width: none; padding: 0; margin: 0; object-fit: cover;
 	left: var(--wpgpxmaps-dx, 0); top: var(--wpgpxmaps-dy, 0);
 	width: var(--wpgpxmaps-img-size, 44px); height: var(--wpgpxmaps-img-size, 44px);
 	background: var(--wpgpxmaps-photo-frame);
 	border: var(--wpgpxmaps-img-border-width, 2px) solid var(--wpgpxmaps-img-border-color, var(--wpgpxmaps-photo-frame));
-	border-radius: var(--wpgpxmaps-img-radius, 0);
+	border-radius: var(--wpgpxmaps-img-radius, 6px);
 	box-shadow: var(--wpgpxmaps-img-shadow, 0 1px 4px rgba(0, 0, 0, 0.35));
 	transform: translate(-50%, -50%);
 	transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
-.wpgpxmaps img.myngimages:hover,
-.wpgpxmaps img.myngimages:focus-visible {
+.wpgpxmaps .wpgpxmaps_photo:not(.is-group) img.myngimages:hover, .wpgpxmaps img.myngimages:focus-visible {
 	z-index: 10;
 	transform: translate(-50%, -50%) scale(var(--wpgpxmaps-img-hover-scale, 2));
 	box-shadow: var(--wpgpxmaps-img-shadow-hover, 0 4px 14px rgba(0, 0, 0, 0.5));
@@ -88,20 +83,24 @@
 	position: absolute; z-index: 11; box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 5px;
 	left: var(--wpgpxmaps-dx, 0); top: var(--wpgpxmaps-dy, 0);
 	display: flex; align-items: center; justify-content: center; pointer-events: none;
-	border: 2px solid var(--wpgpxmaps-photo-frame); background: var(--wpgpxmaps-accent-strong); color: #fff;
+	border: 2px solid var(--wpgpxmaps-photo-frame); border-radius: 10px; background: var(--wpgpxmaps-accent-strong); color: #fff;
 	font: 700 11px/1 system-ui, sans-serif;
 	transform: translate(calc(var(--wpgpxmaps-img-size, 44px) / 2 - 14px), calc(var(--wpgpxmaps-img-size, 44px) / -2 - 6px));
 }
 
-/* All photos of a bubble: opens on hover (after a short while) or click */
+/* All photos of a bubble: the thumbnail grows into this grid (opens on hover after a short while or click) */
 .wpgpxmaps .wpgpxmaps_photo_grid {
-	position: absolute; z-index: 20; box-sizing: border-box; display: grid;
-	grid-template-columns: repeat(var(--wpgpxmaps-cols, 3), 64px); gap: 4px; padding: 6px;
-	max-width: calc(100% - 8px); max-height: min(280px, calc(100% - 8px)); overflow: auto;
-	background: var(--wpgpxmaps-photo-frame); box-shadow: var(--wpgpxmaps-shadow-float);
+	position: absolute; z-index: 20; box-sizing: border-box; display: grid; gap: var(--wpgpxmaps-img-border-width, 2px);
+	padding: var(--wpgpxmaps-img-border-width, 2px); overflow: auto; pointer-events: auto;
+	background: var(--wpgpxmaps-img-border-color, var(--wpgpxmaps-photo-frame));
+	border-radius: calc(var(--wpgpxmaps-img-radius, 6px) + var(--wpgpxmaps-img-border-width, 2px));
+	box-shadow: var(--wpgpxmaps-img-shadow-hover, 0 4px 14px rgba(0, 0, 0, 0.5));
+	animation: wpgpxmaps_grow 0.16s ease-out;
 }
+@keyframes wpgpxmaps_grow { from { transform: scale(0.5); opacity: 0.4; } }
 .wpgpxmaps .wpgpxmaps_photo_grid .wpgpxmaps_photo_cell {
-	display: block; box-sizing: border-box; width: 64px; height: 64px; margin: 0; padding: 0; border: 0; border-radius: 0;
+	display: block; box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 0; border: 0;
+	border-radius: var(--wpgpxmaps-img-radius, 6px);
 	background: var(--wpgpxmaps-shine); cursor: pointer; overflow: hidden;
 }
 .wpgpxmaps .wpgpxmaps_photo_grid .wpgpxmaps_photo_cell img {
@@ -112,8 +111,8 @@
 .wpgpxmaps .wpgpxmaps_photo_grid .wpgpxmaps_photo_cell:focus-visible img { transform: scale(1.12); }
 .wpgpxmaps .wpgpxmaps_photo_grid .wpgpxmaps_photo_cell:focus-visible { outline: 2px solid var(--wpgpxmaps-accent-strong); outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) {
-	.wpgpxmaps img.myngimages,
-	.wpgpxmaps .wpgpxmaps_photo_grid .wpgpxmaps_photo_cell img { transition: none; }
+	.wpgpxmaps img.myngimages, .wpgpxmaps .wpgpxmaps_photo_grid .wpgpxmaps_photo_cell img { transition: none; }
+	.wpgpxmaps .wpgpxmaps_photo_grid { animation: none; }
 }
 
 /* --------------------------------------------------------- map controls */
@@ -168,23 +167,17 @@
 
 /* ------------------------------------------------------ stat tiles (summary, zoom) */
 
-.wpgpxmaps_summary,
-.wpgpxmaps_stats {
-	display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px;
-	box-sizing: border-box; margin: 0 0 12px; padding: 0;
-}
+.wpgpxmaps_summary, .wpgpxmaps_stats { display: flex; flex-wrap: wrap; gap: 8px; box-sizing: border-box; margin: 0 0 12px; padding: 0; }
 .wpgpxmaps_summary > span,
 .wpgpxmaps_stats > span {
-	display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 4px; min-width: 0;
+	flex: 1 1 150px; display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 4px; min-width: 0;
 	box-sizing: border-box; padding: 10px 12px;
-	background: var(--wpgpxmaps-shine); border-top: 2px solid var(--wpgpxmaps-accent);
-	border-radius: 0 0 var(--wpgpxmaps-radius-sm) var(--wpgpxmaps-radius-sm);
-	color: var(--wpgpxmaps-ink);
+	background: linear-gradient(var(--wpgpxmaps-accent), var(--wpgpxmaps-accent)) top / 100% 2px no-repeat, var(--wpgpxmaps-shine);
+	border-radius: var(--wpgpxmaps-radius-sm); color: var(--wpgpxmaps-ink);
 }
 .wpgpxmaps_summary .summarylabel,
 .wpgpxmaps_stats .summarylabel {
-	display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-	font-family: var(--wpgpxmaps-label-font); font-size: 11px; font-weight: 500; line-height: 1.2;
+	display: block; overflow-wrap: anywhere; font-family: var(--wpgpxmaps-label-font); font-size: 11px; font-weight: 500; line-height: 1.2;
 	letter-spacing: 0.12em; text-transform: uppercase; color: var(--wpgpxmaps-muted);
 }
 .wpgpxmaps_summary .summaryvalue,
@@ -200,9 +193,13 @@
 	font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--wpgpxmaps-muted);
 }
 .wpgpxmaps .wpgpxmaps_selection .wpgpxmaps_zoomhead b { font-weight: 600; letter-spacing: 0.04em; text-transform: none; font-size: 13px; color: var(--wpgpxmaps-ink-strong); }
-.wpgpxmaps .wpgpxmaps_selection .wpgpxmaps_stats { margin: 0; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.wpgpxmaps .wpgpxmaps_selection .wpgpxmaps_stats { margin: 0; }
+.wpgpxmaps .wpgpxmaps_selection .wpgpxmaps_stats > span { flex-basis: 120px; border-radius: 0; }
 .wpgpxmaps .wpgpxmaps_selection .wpgpxmaps_stats .summaryvalue { font-size: 17px; }
-.wpgpxmaps .wpgpxmaps_selection .wpgpxmaps_stats > span { background: var(--wpgpxmaps-surface); border: 1px solid var(--wpgpxmaps-line); border-top: 2px solid var(--wpgpxmaps-accent); }
+.wpgpxmaps .wpgpxmaps_selection .wpgpxmaps_stats > span {
+	background: linear-gradient(var(--wpgpxmaps-accent), var(--wpgpxmaps-accent)) top / 100% 2px no-repeat, var(--wpgpxmaps-surface);
+	border: 1px solid var(--wpgpxmaps-line);
+}
 
 /* Chart tooltip */
 .wpgpxmaps .wpgpxmaps_tt { min-width: 120px; font-size: 12px; line-height: 1.5; color: #fff; }
@@ -251,15 +248,18 @@
 .wpgpxmaps-dark .wpgpxmaps_osm_footer,
 .wpgpxmaps-dark .wpgpxmaps_osm_footer span { background: #2b2d31; color: #bdc1c6; }
 .wpgpxmaps-dark .wpgpxmaps_osm_footer a { color: #25ceff; }
-.wpgpxmaps-dark .gm-style .gm-style-iw-c,
-.wpgpxmaps-dark .gm-style .gm-style-iw-tc::after { background: #2b2d31; }
+.wpgpxmaps-dark .gm-style .gm-style-iw-c, .wpgpxmaps-dark .gm-style .gm-style-iw-tc::after { background: #2b2d31; }
 .wpgpxmaps-dark .gm-style .gm-style-iw-d { color: #e8eaed; }
 .wpgpxmaps-dark .gm-style .gm-style-iw-d a { color: #25ceff; }
 .wpgpxmaps-dark .gm-style .gm-ui-hover-effect > span { background-color: #e8eaed; }
 
+/* Info windows (start/end/extremes): compact */
+.wpgpxmaps .gm-style .gm-style-iw-c { padding: 8px 10px !important; border-radius: var(--wpgpxmaps-radius-sm); }
+.wpgpxmaps .gm-style .gm-style-iw-d { overflow: hidden !important; max-height: none !important; font-size: 12px; line-height: 1.4; }
+.wpgpxmaps .gm-style .gm-style-iw-d > * { margin: 0; }
+
 @media (max-width: 480px) {
-	.wpgpxmaps_summary,
-	.wpgpxmaps_stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.wpgpxmaps_summary > span, .wpgpxmaps_stats > span { flex-basis: calc(50% - 4px); }
 	.wpgpxmaps_summary .summaryvalue,
 	.wpgpxmaps_stats .summaryvalue { font-size: 18px; }
 }

@@ -1,7 +1,22 @@
 ---
 name: Reviewer
 description: "Use when reviewing an implemented WP-GPX-Maps feature or diff against its plan and the project rules: finds and fixes gaps in completeness, security, compatibility, performance, UI/UX and translations."
-tools: [read, edit, search, execute, todo]
+tools:
+  [
+    execute,
+    read,
+    agent,
+    ms-python.python/getPythonEnvironmentInfo,
+    ms-python.python/getPythonExecutableCommand,
+    ms-python.python/installPythonPackage,
+    ms-python.python/configurePythonEnvironment,
+    edit,
+    search,
+    "pylance-mcp-server/*",
+    browser,
+    "gitkraken/*",
+    todo,
+  ]
 argument-hint: Feature or change to review
 ---
 

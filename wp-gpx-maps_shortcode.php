@@ -367,6 +367,9 @@ function handle_WP_GPX_Maps_Shortcodes($attr, $content = '', $tag = ''): string
         }
     }
 
+    // First and last timestamp of the (privacy trimmed) track for the start/end marker tooltips.
+    $stamps = array_values(array_filter($track['dt'], static fn($v) => null !== $v));
+
     $config = array(
         'id' => $r,
         'mapType' => $o['mtype'],
@@ -410,6 +413,10 @@ function handle_WP_GPX_Maps_Shortcodes($attr, $content = '', $tag = ''): string
             'gps' => $o['icon_gps'],
         ),
         'extremes' => $extremes,
+        'times' => array(
+            'start' => $stamps ? (int) $stamps[0] : null,
+            'end' => $stamps ? (int) $stamps[count($stamps) - 1] : null,
+        ),
         'waypoints' => $waypoints,
         'arrowKm' => $o['arrows_km'],
         'scrollWheel' => $o['zoomwheel'],

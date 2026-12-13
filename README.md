@@ -245,8 +245,9 @@ Yes!
 **Changed:**
 
 - The redesigned chart (area gradient, synchronised tooltip, legend toggles, zoom statistics) is now part of the plugin; 3.1.0 still shipped the old chart.
-- Photos sit in speech bubbles beside the track instead of on it; photos that find no room share a bubble ("+n"), and hovering it for a moment (or clicking it) opens a grid to pick one.
-- Flat, square corners everywhere and new pin icons for highest altitude, top speed, start, finish and waypoints.
+- Photos sit in rounded speech bubbles beside the track instead of on it; photos that find no room share a bubble ("+n"). Hovering it for a moment (or clicking it) grows the thumbnail itself into a rounded grid to pick from.
+- Only the outer corners of the plugin boxes are rounded; the statistics tiles flow without gaps and the chart has clear horizontal grid lines again.
+- New pin icons for highest altitude (two peaks), top speed, start, finish and waypoints; the hover windows are smaller, and hovering start/finish shows the start/finish time.
 
 ### 3.1.0
 
