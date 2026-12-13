@@ -4,7 +4,7 @@
 **Tags:** maps, gpx, gps, graph, chart, google maps, track, garmin, image, nextgen-gallery, nextgen, exif, OpenStreetMap, OpenCycleMap, Hike&Bike, heart rate, heartrate, cadence
 **Requires at least:** 7.1
 **Requires PHP:** 8.3
-**Stable tag:** 3.0.3
+**Stable tag:** 3.1.0
 
 Draws a GPX track with altitude graph. You can also display your NextGen Gallery images in the map.
 
@@ -240,9 +240,7 @@ Yes!
 
 ## Changelog
 
-### 3.0.3
-
-**Requirements:** PHP 8.3+, WordPress 7.1+. Older versions of the plugin keep working on older setups.
+### 3.1.0
 
 **Changed:**
 
@@ -253,6 +251,13 @@ Yes!
 - Photos taken without GPS data are placed by interpolating their time along the track using the site timezone; close photos are stacked with a "+n" badge.
 - Privacy mode also hides photos and waypoints.
 - Admin: toggle switches, section navigation, drag and drop upload, copyable shortcodes, track filter and delete confirmation without inline scripts (`js/wp-gpx-maps-admin.js`).
+
+### 3.0.3
+
+**Requirements:** PHP 8.3+, WordPress 7.1+. Older versions of the plugin keep working on older setups.
+
+**Changed:**
+
 - Frontend rewritten as vanilla ES2017 JavaScript (no jQuery); Google Maps loaded with the dynamic library loader (`importLibrary`) and the selected release channel.
 - Highcharts 13.1.1 replaces v11 and v3; the "Highcharts v11" setting is gone.
 - GPX parsing rewritten with `XMLReader` (no DOCTYPE, no network access, size and point limits); supports `trk`, `rte`, Garmin route points, segments and waypoints.
