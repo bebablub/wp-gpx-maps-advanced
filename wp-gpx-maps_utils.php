@@ -10,7 +10,7 @@ if (!defined('ABSPATH')) {
 }
 
 if (!defined('WPGPXMAPS_CACHE_VERSION')) {
-    define('WPGPXMAPS_CACHE_VERSION', 3);
+    define('WPGPXMAPS_CACHE_VERSION', 4);
 }
 
 require_once __DIR__ . '/wp-gpx-maps_utils_nggallery.php';
@@ -595,17 +595,19 @@ function wpgpxmaps_to_radians(float $degrees): float
 }
 
 /**
- * Distance between two points in meters. $distance_type: 0 = 3D, 1 = flat, 2 = elevation difference only.
+ * Distance between two points in meters. $distance_type: 0 = 3D, 1 = flat, 2 = elevation difference only
+ * (always positive so the running distance never shrinks).
  */
 function wpgpxmaps_calculate_distance(float $lat1, float $lon1, float $ele1, float $lat2, float $lon2, float $ele2, int $distance_type): float
 {
     if (2 === $distance_type) {
-        return $ele1 - $ele2;
+        return abs($ele1 - $ele2);
     }
     $alpha = sin(wpgpxmaps_to_radians($lat2 - $lat1) / 2);
     $beta = sin(wpgpxmaps_to_radians($lon2 - $lon1) / 2);
     $a = $alpha * $alpha + cos(wpgpxmaps_to_radians($lat1)) * cos(wpgpxmaps_to_radians($lat2)) * $beta * $beta;
-    $flat = 2 * 6369628.75 * atan2(sqrt($a), sqrt(max(0.0, 1 - $a)));
+    // Mean Earth radius (IUGG) in meters.
+    $flat = 2 * 6371008.8 * atan2(sqrt($a), sqrt(max(0.0, 1 - $a)));
     if (1 === $distance_type) {
         return $flat;
     }
@@ -632,9 +634,16 @@ function wpgpxmaps_parse_time(string $value): ?float
     return $timestamp + $fraction;
 }
 
-function wpgpxmaps_collector_new(): array
+/**
+ * @param float $ele_threshold Minimum elevation change in meters that counts as climbing or descent (0 = every change).
+ */
+function wpgpxmaps_collector_new(float $ele_threshold = 0.0): array
 {
     $c = array(
+        'eleThr' => max(0.0, $ele_threshold),
+        'eleRef' => null,
+        'moving' => 0.0,
+        'movingDist' => 0.0,
         'open' => false,
         'first' => true,
         'segPoints' => 0,
@@ -714,6 +723,24 @@ function wpgpxmaps_collector_add(array &$c, float $lat, float $lon, ?float $ele,
     }
     $dt = null === $time ? null : (int) floor($time);
 
+    // Climb and descent are summed with hysteresis: only changes of at least the threshold count, which
+    // removes the GPS/barometer noise that otherwise inflates both totals.
+    if (null !== $ele) {
+        if (null === $c['eleRef']) {
+            $c['eleRef'] = $ele;
+        } else {
+            $change = $ele - $c['eleRef'];
+            if (0.0 !== $change && abs($change) >= $c['eleThr']) {
+                if ($change > 0) {
+                    $c['up'] += $change;
+                } else {
+                    $c['down'] += $change;
+                }
+                $c['eleRef'] = $ele;
+            }
+        }
+    }
+
     if ($c['first']) {
         $c['first'] = false;
         wpgpxmaps_collector_push($c, $dt, $lat, $lon, $ele, $c['runDist'], 0.0, $hr, $atemp, $cad, 0.0);
@@ -729,23 +756,17 @@ function wpgpxmaps_collector_add(array &$c, float $lat, float $lon, ?float $ele,
         );
         $c['runDist'] += $offset;
 
-        if (0.0 === $speed && null !== $time && null !== $c['lastTime']) {
-            $elapsed = $time - $c['lastTime'];
-            if ($elapsed > 0) {
-                $speed = $offset / $elapsed;
-            }
+        $elapsed = null !== $time && null !== $c['lastTime'] ? $time - $c['lastTime'] : 0.0;
+        if (0.0 === $speed && $elapsed > 0) {
+            $speed = $offset / $elapsed;
+        }
+        // Moving time and distance come from every raw point, independent of the point reduction.
+        if ($elapsed > 0 && $speed > 0.5) {
+            $c['moving'] += $elapsed;
+            $c['movingDist'] += $offset;
         }
 
-        $grade = 0.0;
-        if (null !== $ele && null !== $c['lastEle']) {
-            $delta = $ele - $c['lastEle'];
-            if ($delta > 0) {
-                $c['up'] += $delta;
-            } else {
-                $c['down'] += $delta;
-            }
-            $grade = 0.0 === $offset ? 0.0 : max(-100.0, min(100.0, $delta / $offset * 100));
-        }
+        $grade = 0.0; // smoothed later over a distance window (see wpgpxmaps_smooth_grade)
 
         $c['speedSum'] += $speed;
         ++$c['speedCount'];
@@ -772,7 +793,7 @@ function wpgpxmaps_collector_add(array &$c, float $lat, float $lon, ?float $ele,
  * Track points (trk/trkpt) win over Garmin route points (gpxx:rpt), which win over route points (rtept).
  * Returns false when the file is missing, too large, not XML or has a DOCTYPE.
  */
-function wpgpxmaps_parse_gpx(string $path, float $min_offset = 10.0, int $distance_type = 0): array|false
+function wpgpxmaps_parse_gpx(string $path, float $min_offset = 10.0, int $distance_type = 0, float $ele_threshold = 0.0): array|false
 {
     $size = is_file($path) ? filesize($path) : false;
     if (false === $size || 0 === $size || $size > wpgpxmaps_max_gpx_size()) {
@@ -789,9 +810,9 @@ function wpgpxmaps_parse_gpx(string $path, float $min_offset = 10.0, int $distan
         }
 
         $max_points = wpgpxmaps_max_points();
-        $trk = wpgpxmaps_collector_new();
-        $rpt = wpgpxmaps_collector_new();
-        $rte = wpgpxmaps_collector_new();
+        $trk = wpgpxmaps_collector_new($ele_threshold);
+        $rpt = wpgpxmaps_collector_new($ele_threshold);
+        $rte = wpgpxmaps_collector_new($ele_threshold);
         $waypoints = array();
         $truncated = false;
         $cur = null;
@@ -988,6 +1009,13 @@ function wpgpxmaps_collector_to_track(array $c, array $waypoints, bool $truncate
     $dist = array_filter($track['dist'], static fn($v) => null !== $v);
     $speed = array_filter($track['speed'], static fn($v) => null !== $v && $v > 0);
 
+    // Average speed = distance over moving time; without timestamps fall back to the mean of the speed samples.
+    if ($c['moving'] > 0) {
+        $avg_speed = $c['movingDist'] / $c['moving'];
+    } else {
+        $avg_speed = $speed ? array_sum($speed) / count($speed) : 0.0;
+    }
+
     $track['maxEle'] = $ele ? (float) max($ele) : 0.0;
     $track['minEle'] = $ele ? (float) min($ele) : 0.0;
     $track['avgEle'] = $ele ? array_sum($ele) / count($ele) : 0.0;
@@ -996,7 +1024,8 @@ function wpgpxmaps_collector_to_track(array $c, array $waypoints, bool $truncate
     $track['totalLength'] = $dist ? (float) max($dist) : 0.0;
     $track['maxTime'] = $time ? (int) max($time) : 0;
     $track['minTime'] = $time ? (int) min($time) : 0;
-    $track['avgSpeed'] = $speed ? array_sum($speed) / count($speed) : 0.0;
+    $track['avgSpeed'] = $avg_speed;
+    $track['moving'] = (int) round($c['moving']);
     $track['waypoints'] = $waypoints;
     $track['truncated'] = $truncated;
     return $track;
@@ -1068,11 +1097,53 @@ function wpgpxmaps_privacy_trim(array $track): array
 }
 
 /**
- * Moving time, climbing time and climbing distance.
+ * Grade in percent per point, measured over a distance window around the point so that elevation noise
+ * between close points does not produce absurd slopes. Segment breaks (null entries) are respected.
+ *
+ * @param array $dist cumulative distance in meters (null = segment break)
+ * @param array $ele  elevation in meters (null = unknown)
+ */
+function wpgpxmaps_smooth_grade(array $dist, array $ele, float $window = 100.0): array
+{
+    $count = count($dist);
+    $grade = array_fill(0, $count, 0.0);
+    $half = $window / 2;
+    $i = 0;
+    while ($i < $count) {
+        if (null === $dist[$i]) {
+            ++$i;
+            continue;
+        }
+        $start = $i;
+        while ($i < $count && null !== $dist[$i]) {
+            ++$i;
+        }
+        $end = $i - 1;
+
+        $a = $start;
+        $b = $start;
+        for ($k = $start; $k <= $end; $k++) {
+            while ($a + 1 <= $k && $dist[$k] - $dist[$a + 1] >= $half) {
+                ++$a;
+            }
+            $b = max($b, $k);
+            while ($b < $end && $dist[$b] - $dist[$k] < $half) {
+                ++$b;
+            }
+            $span = $dist[$b] - $dist[$a];
+            if ($span >= 10 && null !== $ele[$a] && null !== $ele[$b]) {
+                $grade[$k] = round(max(-45.0, min(45.0, ($ele[$b] - $ele[$a]) / $span * 100)), 2);
+            }
+        }
+    }
+    return $grade;
+}
+
+/**
+ * Time spent climbing (smoothed grade of at least 2 %) while moving, and the speed along those climbs.
  */
 function wpgpxmaps_movement_metrics(array $track): array
 {
-    $moving = 0;
     $climbing = 0;
     $climb_len = 0.0;
     $n = count($track['dt']);
@@ -1083,19 +1154,16 @@ function wpgpxmaps_movement_metrics(array $track): array
             continue;
         }
         $delta = $t_curr - $t_prev;
-        if (($track['speed'][$i] ?? 0) > 0.5) {
-            $moving += $delta;
+        $step = ($track['dist'][$i] ?? 0) - ($track['dist'][$i - 1] ?? 0);
+        if ($step <= 0 || $step / $delta <= 0.5) {
+            continue;
         }
-        if (($track['grade'][$i] ?? 0) > 0) {
+        if (($track['grade'][$i] ?? 0) >= 2.0) {
             $climbing += $delta;
-            $step = ($track['dist'][$i] ?? 0) - ($track['dist'][$i - 1] ?? 0);
-            if ($step > 0) {
-                $climb_len += $step;
-            }
+            $climb_len += $step;
         }
     }
     return array(
-        'moving' => $moving,
         'climbing' => $climbing,
         'climbSpeed' => $climbing > 0 ? $climb_len / $climbing : 0.0,
     );
@@ -1105,12 +1173,14 @@ function wpgpxmaps_movement_metrics(array $track): array
  * Turns the parse result into the structure that is cached and rendered: SI units, aligned arrays,
  * null entries at segment breaks.
  */
-function wpgpxmaps_build_track(array $parsed, bool $reduce, bool $privacy): array
+function wpgpxmaps_build_track(array $parsed, bool $reduce, bool $privacy, int $distance_type = 0): array
 {
+    // Grade and climbing metrics use every parsed point, before any reduction.
+    $parsed['grade'] = 2 === $distance_type ? array_fill(0, count($parsed['lat']), 0.0) : wpgpxmaps_smooth_grade($parsed['dist'], $parsed['ele']);
+    $metrics = wpgpxmaps_movement_metrics($parsed);
     if ($reduce) {
         $parsed = wpgpxmaps_reduce_track($parsed);
     }
-    $metrics = wpgpxmaps_movement_metrics($parsed);
     $work = $privacy ? wpgpxmaps_privacy_trim($parsed) : $parsed;
 
     $map = array();
@@ -1180,7 +1250,7 @@ function wpgpxmaps_build_track(array $parsed, bool $reduce, bool $privacy): arra
             'avgSpeed' => $parsed['avgSpeed'],
             'maxTime' => $parsed['maxTime'],
             'minTime' => $parsed['minTime'],
-            'moving' => $metrics['moving'],
+            'moving' => (int) ($parsed['moving'] ?? 0),
             'climbing' => $metrics['climbing'],
             'climbSpeed' => $metrics['climbSpeed'],
         ),
@@ -1192,7 +1262,7 @@ function wpgpxmaps_build_track(array $parsed, bool $reduce, bool $privacy): arra
 /**
  * Loads a track from a local path, a URL on this site or a remote URL, using the cache.
  *
- * @param array $opts offset (float), reduce (bool), distance_type (int), privacy (bool), skipcache (bool)
+ * @param array $opts offset (float), reduce (bool), distance_type (int), privacy (bool), skipcache (bool), elev_threshold (float)
  */
 function wpgpxmaps_load_track(string $source, array $opts): array|WP_Error
 {
@@ -1205,6 +1275,7 @@ function wpgpxmaps_load_track(string $source, array $opts): array|WP_Error
     $reduce = (bool) ($opts['reduce'] ?? false);
     $distance_type = (int) ($opts['distance_type'] ?? 0);
     $privacy = (bool) ($opts['privacy'] ?? false);
+    $elev_threshold = max(0.0, min(50.0, (float) ($opts['elev_threshold'] ?? 0)));
     $skip_cache = (bool) ($opts['skipcache'] ?? false);
 
     $path = false;
@@ -1231,7 +1302,7 @@ function wpgpxmaps_load_track(string $source, array $opts): array|WP_Error
     } else {
         $identity = array($path, (int) filemtime($path), (int) filesize($path));
     }
-    $key = wpgpxmaps_cache_key(array_merge($identity, array(WPGPXMAPS_CACHE_VERSION, $offset, $reduce, $distance_type, $privacy)));
+    $key = wpgpxmaps_cache_key(array_merge($identity, array(WPGPXMAPS_CACHE_VERSION, $offset, $reduce, $distance_type, $privacy, $elev_threshold)));
 
     if (!$skip_cache) {
         $cached = wpgpxmaps_cache_read($key, $ttl);
@@ -1251,7 +1322,7 @@ function wpgpxmaps_load_track(string $source, array $opts): array|WP_Error
         $path = $temp;
     }
 
-    $parsed = wpgpxmaps_parse_gpx($path, $offset, $distance_type);
+    $parsed = wpgpxmaps_parse_gpx($path, $offset, $distance_type, $elev_threshold);
     if (false !== $temp) {
         wp_delete_file($temp);
     }
@@ -1262,7 +1333,7 @@ function wpgpxmaps_load_track(string $source, array $opts): array|WP_Error
         return new WP_Error('wpgpxmaps_empty', 'GPX file contains no track data');
     }
 
-    $track = wpgpxmaps_build_track($parsed, $reduce, $privacy);
+    $track = wpgpxmaps_build_track($parsed, $reduce, $privacy, $distance_type);
     if (!$skip_cache) {
         wpgpxmaps_cache_write($key, $track);
     }
@@ -1308,30 +1379,38 @@ function wpgpxmaps_distance_unit(string $uom): string
     };
 }
 
+/**
+ * Locale aware number (decimal separator and thousands grouping of the site language).
+ */
+function wpgpxmaps_number(float $value, int $decimals = 0): string
+{
+    if (function_exists('number_format_i18n')) {
+        return number_format_i18n($value, $decimals);
+    }
+    return number_format($value, $decimals, '.', ',');
+}
+
 function wpgpxmaps_format_distance(float $meters, string $uom): string
 {
     $decimals = in_array($uom, array('1', '2', '3', '4', '5'), true) ? 2 : 0;
-    return round(wpgpxmaps_convert_distance($meters, $uom), $decimals) . ' ' . wpgpxmaps_distance_unit($uom);
+    return wpgpxmaps_number(wpgpxmaps_convert_distance($meters, $uom), $decimals) . ' ' . wpgpxmaps_distance_unit($uom);
 }
 
 function wpgpxmaps_format_elevation(float $meters, string $uom): string
 {
     $feet = in_array($uom, array('1', '5'), true);
-    return round(wpgpxmaps_convert_elevation($meters, $uom), 0) . ($feet ? ' ft' : ' m');
+    return wpgpxmaps_number(wpgpxmaps_convert_elevation($meters, $uom), 0) . ($feet ? ' ft' : ' m');
 }
 
 /**
- * Pace as minutes.seconds (5.30 = 5 min 30 s).
+ * Pace values above this many minutes per unit are treated as standing still.
  */
-function wpgpxmaps_pace(float $minutes): float
-{
-    $total = (int) round($minutes * 60);
-    return intdiv($total, 60) + ($total % 60) / 100;
-}
+const WPGPXMAPS_MAX_PACE_MINUTES = 60.0;
 
 /**
- * Speed in the chosen unit, or null when the speed is zero and the unit is a pace.
- * 0 m/s, 1 km/h, 2 mi/h, 3 min/km, 4 min/mi, 5 knots, 6 min/100m.
+ * Speed in the chosen unit, or null when the speed is zero (or, for a pace, too slow to be meaningful).
+ * 0 m/s, 1 km/h, 2 mi/h, 3 min/km, 4 min/mi, 5 knots, 6 min/100m. Paces are decimal minutes
+ * (5.5 = 5:30); the frontend formats them as m:ss.
  */
 function wpgpxmaps_convert_speed(float $mps, string $uomspeed): ?float
 {
@@ -1348,11 +1427,12 @@ function wpgpxmaps_convert_speed(float $mps, string $uomspeed): ?float
             if ($mps <= 0) {
                 return null;
             }
-            return match ($uomspeed) {
-                '3' => wpgpxmaps_pace(1000 / $mps / 60),
-                '4' => wpgpxmaps_pace(1609.344 / $mps / 60),
+            $minutes = match ($uomspeed) {
+                '3' => 1000 / $mps / 60,
+                '4' => 1609.344 / $mps / 60,
                 default => 100 / $mps / 60,
             };
+            return $minutes > WPGPXMAPS_MAX_PACE_MINUTES ? null : $minutes;
         default:
             return $mps;
     }
@@ -1374,7 +1454,14 @@ function wpgpxmaps_speed_unit(string $uomspeed): string
 function wpgpxmaps_format_speed(float $mps, string $uomspeed): string
 {
     $value = wpgpxmaps_convert_speed($mps, $uomspeed);
-    return (null === $value ? '-' : number_format($value, 2, '.', '')) . ' ' . wpgpxmaps_speed_unit($uomspeed);
+    if (null === $value) {
+        return '-';
+    }
+    if (in_array($uomspeed, array('3', '4', '6'), true)) {
+        $total = (int) round($value * 60);
+        return sprintf('%d:%02d', intdiv($total, 60), $total % 60) . ' ' . wpgpxmaps_speed_unit($uomspeed);
+    }
+    return wpgpxmaps_number($value, 1) . ' ' . wpgpxmaps_speed_unit($uomspeed);
 }
 
 function wpgpxmaps_format_duration(int $seconds): string

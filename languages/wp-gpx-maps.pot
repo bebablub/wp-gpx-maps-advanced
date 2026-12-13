@@ -150,24 +150,6 @@ msgstr ""
 msgid "Map line color, or several colors separated by spaces (one per track segment)."
 msgstr ""
 
-msgid "Altitude line color (default #3366cc)."
-msgstr ""
-
-msgid "Speed line color (default #ff0000)."
-msgstr ""
-
-msgid "Heart rate line color (default #ff77bd)."
-msgstr ""
-
-msgid "Temperature line color (default #ff77bd)."
-msgstr ""
-
-msgid "Cadence line color (default #beecff)."
-msgstr ""
-
-msgid "Grade line color (default #beecff)."
-msgstr ""
-
 msgid "Show altitude in the chart (default true)."
 msgstr ""
 
@@ -278,15 +260,6 @@ msgid "Summary: total descent."
 msgstr ""
 
 msgid "Summary: average speed."
-msgstr ""
-
-msgid "Summary: total time."
-msgstr ""
-
-msgid "The fastest way to use this plugin:"
-msgstr ""
-
-msgid "upload a file in the Tracks tab, then copy its shortcode into a post or page."
 msgstr ""
 
 msgid "Relative path example:"
@@ -753,4 +726,88 @@ msgid "Track map"
 msgstr ""
 
 msgid "Download GPX"
+msgstr ""
+
+msgid "Min altitude"
+msgstr ""
+
+msgid "Distance"
+msgstr ""
+
+msgid "Duration"
+msgstr ""
+
+msgid "Ascent"
+msgstr ""
+
+msgid "Descent"
+msgstr ""
+
+msgid "Copy"
+msgstr ""
+
+msgid "Copied"
+msgstr ""
+
+msgid "No file selected"
+msgstr ""
+
+msgid "Nothing found."
+msgstr ""
+
+msgid "Elevation noise threshold in meters (default 3): smaller altitude changes do not count as climbing or descent."
+msgstr ""
+
+msgid "Altitude line color (default #0099cc)."
+msgstr ""
+
+msgid "Speed line color (default #f26b1d)."
+msgstr ""
+
+msgid "Heart rate line color (default #e5383b)."
+msgstr ""
+
+msgid "Temperature line color (default #7b61c9)."
+msgstr ""
+
+msgid "Cadence line color (default #2f9e6e)."
+msgstr ""
+
+msgid "Grade line color (default #6b6b6b)."
+msgstr ""
+
+msgid "Summary: total time, moving time and move ratio."
+msgstr ""
+
+msgid "Quick start"
+msgstr ""
+
+msgid "Upload a file in the Tracks tab, then copy its shortcode into a post or page."
+msgstr ""
+
+msgid "Filter"
+msgstr ""
+
+msgid "Elevation noise threshold (meters)"
+msgstr ""
+
+msgid "Altitude changes smaller than this do not count as climbing or descent. GPS and barometer noise otherwise inflates the totals; 0 counts every change."
+msgstr ""
+
+msgid "Actions"
+msgstr ""
+
+msgid "Moving time"
+msgstr ""
+
+msgid "Track summary"
+msgstr ""
+
+#. translators: 1: number of tracks, 2: total file size
+msgid "%1$d track, %2$s"
+msgid_plural "%1$d tracks, %2$s"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Delete %s"
 msgstr ""

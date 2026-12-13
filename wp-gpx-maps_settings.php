@@ -22,6 +22,24 @@ function wpgpxmaps_map_types(): array
 }
 
 /**
+ * Default colours: a flat palette built around the accent colour. Legacy defaults are replaced on upgrade.
+ *
+ * @return array<string, array{0: string, 1: string}> option => [new default, legacy default]
+ */
+function wpgpxmaps_default_palette(): array
+{
+    return array(
+        'wpgpxmaps_map_line_color' => array('#0099cc', '#3366cc'),
+        'wpgpxmaps_graph_line_color' => array('#0099cc', '#3366cc'),
+        'wpgpxmaps_graph_line_color_speed' => array('#f26b1d', '#ff0000'),
+        'wpgpxmaps_graph_line_color_hr' => array('#e5383b', '#ff77bd'),
+        'wpgpxmaps_graph_line_color_atemp' => array('#7b61c9', '#ff77bd'),
+        'wpgpxmaps_graph_line_color_cad' => array('#2f9e6e', '#beecff'),
+        'wpgpxmaps_graph_line_color_grade' => array('#6b6b6b', '#beecff'),
+    );
+}
+
+/**
  * Every option the plugin stores: type, default and limits. Admin form, sanitising, defaults on
  * activation and upgrade are all driven by this list.
  *
@@ -36,6 +54,7 @@ function wpgpxmaps_settings_schema(): array
         return $schema;
     }
 
+    $palette = wpgpxmaps_default_palette();
     $bool = static fn(string $default = ''): array => array('type' => 'bool', 'default' => $default);
     $color = static fn(string $default): array => array('type' => 'color', 'default' => $default);
     $url = array('type' => 'url', 'default' => '');
@@ -49,6 +68,7 @@ function wpgpxmaps_settings_schema(): array
         'wpgpxmaps_graph_height' => array('type' => 'size', 'default' => '200px'),
         'wpgpxmaps_distance_type' => array('type' => 'enum', 'default' => '0', 'choices' => array('0', '1', '2')),
         'wpgpxmaps_pointsoffset' => array('type' => 'number', 'default' => '10', 'min' => 0, 'max' => 10000),
+        'wpgpxmaps_elev_threshold' => array('type' => 'number', 'default' => '3', 'min' => 0, 'max' => 50),
         'wpgpxmaps_donotreducegpx' => $bool('true'),
         'wpgpxmaps_skipcache' => $bool(),
         'wpgpxmaps_prune_cache' => $bool(),
@@ -75,7 +95,7 @@ function wpgpxmaps_settings_schema(): array
         'wpgpxmaps_summary_total_time' => $bool(),
         // Map.
         'wpgpxmaps_map_type' => array('type' => 'enum', 'default' => 'HYBRID', 'choices' => wpgpxmaps_map_types()),
-        'wpgpxmaps_map_line_color' => array('type' => 'color_list', 'default' => '#3366cc'),
+        'wpgpxmaps_map_line_color' => array('type' => 'color_list', 'default' => $palette['wpgpxmaps_map_line_color'][0]),
         'wpgpxmaps_map_style' => array('type' => 'enum', 'default' => 'light', 'choices' => array('light', 'dark', 'auto')),
         'wpgpxmaps_map_style_toggle' => $bool('true'),
         'wpgpxmaps_show_waypoint' => $bool(),
@@ -93,17 +113,17 @@ function wpgpxmaps_settings_schema(): array
         'wpgpxmaps_unit_of_measure' => array('type' => 'enum', 'default' => '0', 'choices' => array('0', '1', '2', '3', '4', '5')),
         'wpgpxmaps_unit_of_measure_speed' => array('type' => 'enum', 'default' => '0', 'choices' => array('0', '1', '2', '3', '4', '5', '6')),
         'wpgpxmaps_show_elevation' => $bool('true'),
-        'wpgpxmaps_graph_line_color' => $color('#3366cc'),
+        'wpgpxmaps_graph_line_color' => $color($palette['wpgpxmaps_graph_line_color'][0]),
         'wpgpxmaps_show_speed' => $bool(),
-        'wpgpxmaps_graph_line_color_speed' => $color('#ff0000'),
+        'wpgpxmaps_graph_line_color_speed' => $color($palette['wpgpxmaps_graph_line_color_speed'][0]),
         'wpgpxmaps_show_hr' => $bool(),
-        'wpgpxmaps_graph_line_color_hr' => $color('#ff77bd'),
+        'wpgpxmaps_graph_line_color_hr' => $color($palette['wpgpxmaps_graph_line_color_hr'][0]),
         'wpgpxmaps_show_atemp' => $bool(),
-        'wpgpxmaps_graph_line_color_atemp' => $color('#ff77bd'),
+        'wpgpxmaps_graph_line_color_atemp' => $color($palette['wpgpxmaps_graph_line_color_atemp'][0]),
         'wpgpxmaps_show_cadence' => $bool(),
-        'wpgpxmaps_graph_line_color_cad' => $color('#beecff'),
+        'wpgpxmaps_graph_line_color_cad' => $color($palette['wpgpxmaps_graph_line_color_cad'][0]),
         'wpgpxmaps_show_grade' => $bool(),
-        'wpgpxmaps_graph_line_color_grade' => $color('#beecff'),
+        'wpgpxmaps_graph_line_color_grade' => $color($palette['wpgpxmaps_graph_line_color_grade'][0]),
         'wpgpxmaps_graph_offset_from1' => $offset,
         'wpgpxmaps_graph_offset_to1' => $offset,
         'wpgpxmaps_graph_offset_from2' => $offset,
@@ -183,12 +203,23 @@ function wpgpxmaps_activate(): void
 function wpgpxmaps_maybe_upgrade(): void
 {
     $stored = get_option('wpgpxmaps_version', '');
-    if (WPGPXMAPS_VERSION === $stored) {
+    $palette_done = '2' === get_option('wpgpxmaps_palette', '');
+    if (WPGPXMAPS_VERSION === $stored && $palette_done) {
         return;
     }
 
     foreach (wpgpxmaps_settings_schema() as $option => $definition) {
         add_option($option, $definition['default']);
+    }
+
+    if (!$palette_done) {
+        // Switch colours that still have the old factory default to the new palette; custom colours stay.
+        foreach (wpgpxmaps_default_palette() as $option => $colors) {
+            if (strtolower((string) get_option($option, '')) === $colors[1]) {
+                update_option($option, $colors[0]);
+            }
+        }
+        update_option('wpgpxmaps_palette', '2');
     }
 
     if ('' !== $stored) {

@@ -97,6 +97,14 @@ function wpgpxmaps_admin_handle_upload(array $file, string $gpx_dir): array
 	return array('success', sprintf(__('File %s has been uploaded.', 'wp-gpx-maps'), $name));
 }
 
+/**
+ * Hidden nonce field of the tracks forms (no element id, as several forms share the page).
+ */
+function wpgpxmaps_admin_tracks_nonce(): void
+{
+	echo '<input type="hidden" name="wpgpxmaps_tracks_nonce" value="' . esc_attr(wp_create_nonce('wpgpxmaps_tracks')) . '" />';
+}
+
 function wpgpxmaps_admin_tracks_tab(string $gpx_dir): void
 {
 	$notices = '' !== $gpx_dir ? wpgpxmaps_admin_tracks_actions($gpx_dir) : array();
@@ -110,64 +118,82 @@ function wpgpxmaps_admin_tracks_tab(string $gpx_dir): void
 
 	$relative = wpgpxmaps_relative_path($gpx_dir);
 
-	if (is_dir($gpx_dir) && is_writable($gpx_dir)) {
-		echo '<div class="wpgpxmaps-toolbar">';
-		echo '<form method="post" enctype="multipart/form-data">';
-		wp_nonce_field('wpgpxmaps_tracks', 'wpgpxmaps_tracks_nonce');
-		echo '<label>' . esc_html__('Choose a file to upload:', 'wp-gpx-maps') . ' <input type="file" name="uploadedfile" accept=".gpx,application/gpx+xml,application/xml,text/xml" required /></label> ';
-		echo '<input type="submit" name="upload" class="button" value="' . esc_attr__('Upload', 'wp-gpx-maps') . '" />';
-		echo '</form>';
-		if (current_user_can('manage_options')) {
-			echo '<form method="post">';
-			wp_nonce_field('wpgpxmaps_tracks', 'wpgpxmaps_tracks_nonce');
-			echo '<input type="submit" name="clearcache" class="button" value="' . esc_attr__('Clear Cache', 'wp-gpx-maps') . '" />';
-			echo '</form>';
-		}
-		echo '</div>';
-	}
-
 	$files = array();
+	$total_size = 0;
 	if (is_dir($gpx_dir) && is_readable($gpx_dir)) {
 		foreach ((array) scandir($gpx_dir) as $entry) {
 			$path = $gpx_dir . '/' . $entry;
 			if ('gpx' === strtolower(pathinfo($entry, PATHINFO_EXTENSION)) && is_file($path)) {
 				$files[$entry] = (int) filemtime($path);
+				$total_size += (int) filesize($path);
 			}
 		}
 		arsort($files);
 	}
 
-	echo '<div class="wpgpxmaps-table-wrap"><table class="wp-list-table widefat striped"><thead><tr>';
+	if (is_dir($gpx_dir) && is_writable($gpx_dir)) {
+		echo '<div class="wpgpxmaps-card wpgpxmaps-upload">';
+		echo '<form method="post" enctype="multipart/form-data" class="wpgpxmaps-drop">';
+		wpgpxmaps_admin_tracks_nonce();
+		echo '<label class="wpgpxmaps-drop-zone">';
+		echo '<input type="file" name="uploadedfile" accept=".gpx,application/gpx+xml,application/xml,text/xml" required />';
+		echo '<span class="wpgpxmaps-drop-title">' . esc_html__('Choose a file to upload:', 'wp-gpx-maps') . '</span>';
+		echo '<span class="wpgpxmaps-drop-file" data-empty="' . esc_attr__('No file selected', 'wp-gpx-maps') . '">' . esc_html__('No file selected', 'wp-gpx-maps') . '</span>';
+		echo '</label>';
+		echo '<input type="submit" name="upload" class="button button-primary" value="' . esc_attr__('Upload', 'wp-gpx-maps') . '" />';
+		echo '</form>';
+		echo '</div>';
+	}
+
+	echo '<div class="wpgpxmaps-card wpgpxmaps-tracks">';
+	echo '<div class="wpgpxmaps-tracks-head">';
+	/* translators: 1: number of tracks, 2: total file size */
+	echo '<p class="wpgpxmaps-count">' . esc_html(sprintf(_n('%1$d track, %2$s', '%1$d tracks, %2$s', count($files), 'wp-gpx-maps'), count($files), size_format($total_size))) . '</p>';
+	if (count($files) > 8) {
+		echo '<input type="search" class="regular-text" data-wpgpxmaps-filter="wpgpxmaps-tracks-table" placeholder="' . esc_attr__('Filter', 'wp-gpx-maps') . '" aria-label="' . esc_attr__('Filter', 'wp-gpx-maps') . '" />';
+	}
+	if (current_user_can('manage_options')) {
+		echo '<form method="post" class="wpgpxmaps-inline-form">';
+		wpgpxmaps_admin_tracks_nonce();
+		echo '<input type="submit" name="clearcache" class="button" value="' . esc_attr__('Clear Cache', 'wp-gpx-maps') . '" />';
+		echo '</form>';
+	}
+	echo '</div>';
+
+	echo '<div class="wpgpxmaps-table-wrap"><table id="wpgpxmaps-tracks-table" class="wp-list-table widefat striped"><thead><tr>';
 	echo '<th scope="col">' . esc_html__('File', 'wp-gpx-maps') . '</th>';
 	echo '<th scope="col">' . esc_html__('Last modified', 'wp-gpx-maps') . '</th>';
 	echo '<th scope="col">' . esc_html__('File size', 'wp-gpx-maps') . '</th>';
 	echo '<th scope="col">' . esc_html__('Shortcode', 'wp-gpx-maps') . '</th>';
-	echo '<th scope="col"></th></tr></thead><tbody>';
+	echo '<th scope="col"><span class="screen-reader-text">' . esc_html__('Actions', 'wp-gpx-maps') . '</span></th></tr></thead><tbody>';
 
 	if (!$files) {
 		echo '<tr><td colspan="5">' . esc_html__('No tracks uploaded yet.', 'wp-gpx-maps') . '</td></tr>';
 	}
 
+	$date_format = get_option('date_format', 'Y-m-d') . ' ' . get_option('time_format', 'H:i');
 	foreach ($files as $entry => $mtime) {
 		$path = $gpx_dir . '/' . $entry;
 		$url = wpgpxmaps_local_path_to_url((string) realpath($path));
 		echo '<tr>';
 		echo '<td><strong>' . esc_html($entry) . '</strong></td>';
-		echo '<td>' . esc_html(wp_date('Y-m-d H:i:s', $mtime)) . '</td>';
+		echo '<td>' . esc_html(wp_date($date_format, $mtime)) . '</td>';
 		echo '<td>' . esc_html(size_format((int) filesize($path))) . '</td>';
-		echo '<td><code>' . esc_html('[sgpx gpx="' . $relative . $entry . '"]') . '</code></td>';
-		echo '<td>';
+		echo '<td>' . wpgpxmaps_admin_copy_code('[sgpx gpx="' . $relative . $entry . '"]') . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '<td class="wpgpxmaps-actions-cell">';
 		if ('' !== $url) {
-			echo '<a href="' . esc_url($url) . '" download>' . esc_html__('Download', 'wp-gpx-maps') . '</a> | ';
+			echo '<a href="' . esc_url($url) . '" download>' . esc_html__('Download', 'wp-gpx-maps') . '</a>';
 		}
-		echo '<form method="post" class="wpgpxmaps-inline-form">';
-		wp_nonce_field('wpgpxmaps_tracks', 'wpgpxmaps_tracks_nonce');
-		echo '<input type="hidden" name="delete" value="' . esc_attr($entry) . '" />';
 		/* translators: %s: file name */
 		$confirm = sprintf(__('Delete this file: %s?', 'wp-gpx-maps'), $entry);
-		echo '<button type="submit" class="button-link button-link-delete" onclick="return confirm(' . esc_attr(wp_json_encode($confirm)) . ');">' . esc_html__('Delete', 'wp-gpx-maps') . '</button>';
+		echo '<form method="post" class="wpgpxmaps-inline-form" data-wpgpxmaps-confirm="' . esc_attr($confirm) . '">';
+		wpgpxmaps_admin_tracks_nonce();
+		echo '<input type="hidden" name="delete" value="' . esc_attr($entry) . '" />';
+		/* translators: %s: file name */
+		$delete_label = sprintf(__('Delete %s', 'wp-gpx-maps'), $entry);
+		echo '<button type="submit" class="button-link button-link-delete" aria-label="' . esc_attr($delete_label) . '">' . esc_html__('Delete', 'wp-gpx-maps') . '</button>';
 		echo '</form></td></tr>';
 	}
 
-	echo '</tbody></table></div>';
+	echo '</tbody></table></div><p class="wpgpxmaps-empty" hidden>' . esc_html__('Nothing found.', 'wp-gpx-maps') . '</p></div>';
 }

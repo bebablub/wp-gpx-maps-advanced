@@ -19,7 +19,8 @@ function wpgpxmaps_ngg_active(): bool
 }
 
 /**
- * Finds the track position for a timestamp. Returns array( 'lat' => float, 'lon' => float ) or null.
+ * Finds the track position for a timestamp, interpolated between the two surrounding points.
+ * Returns array( 'lat' => float, 'lon' => float ) or null.
  *
  * @param int   $image_time Unix timestamp of the photo (already corrected by the offset).
  * @param array $dt         Track timestamps (null at segment breaks).
@@ -31,17 +32,75 @@ function wpgpxmaps_find_item_coordinate(int $image_time, array $dt, array $map):
     for ($i = 1; $i < $count; $i++) {
         $previous = $dt[$i - 1];
         $current = $dt[$i];
-        if (null === $previous || null === $current || empty($map[$i])) {
+        if (null === $previous || null === $current || empty($map[$i]) || empty($map[$i - 1])) {
             continue;
         }
         if ($image_time >= $previous && $image_time <= $current) {
+            $span = $current - $previous;
+            $fraction = $span > 0 ? ($image_time - $previous) / $span : 1.0;
             return array(
-                'lat' => $map[$i][0],
-                'lon' => $map[$i][1],
+                'lat' => $map[$i - 1][0] + ($map[$i][0] - $map[$i - 1][0]) * $fraction,
+                'lon' => $map[$i - 1][1] + ($map[$i][1] - $map[$i - 1][1]) * $fraction,
             );
         }
     }
     return null;
+}
+
+/**
+ * Unix timestamp of a camera time. EXIF times carry no time zone (they are the camera's wall clock), so
+ * they are read in the time zone of the site, or in the EXIF offset field when the camera wrote one.
+ */
+function wpgpxmaps_exif_time(string $taken, string $offset = ''): int
+{
+    if (!preg_match('/^(\d{4})[:\-](\d{2})[:\-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})/', trim($taken), $m) || (int) $m[1] < 1971) {
+        return 0;
+    }
+    try {
+        if (preg_match('/^[+-]\d{2}:\d{2}$/', trim($offset))) {
+            $zone = new DateTimeZone(trim($offset));
+        } else {
+            $zone = function_exists('wp_timezone') ? wp_timezone() : new DateTimeZone('UTC');
+        }
+        $date = new DateTime(sprintf('%s-%s-%s %s:%s:%s', $m[1], $m[2], $m[3], $m[4], $m[5], $m[6]), $zone);
+        return max(0, $date->getTimestamp());
+    } catch (Throwable $e) {
+        return 0;
+    }
+}
+
+/**
+ * Drops images and waypoints that lie farther than $radius meters from every point of the (privacy trimmed)
+ * track, so an item with GPS data cannot reveal the removed start and end of the track.
+ *
+ * @param array<int, array{lat: float, lon: float}> $images
+ * @param array                                     $map    track points array( lat, lon ), null at segment breaks
+ */
+function wpgpxmaps_filter_images_privacy(array $images, array $map, float $radius = 150.0): array
+{
+    $points = array_values(array_filter($map));
+    if (!$points) {
+        return array();
+    }
+    $step = max(1, (int) floor(count($points) / 5000));
+    $limit = $radius / 111320.0; // degrees of latitude
+    $kept = array();
+    foreach ($images as $image) {
+        $cos = max(0.01, cos(deg2rad((float) $image['lat'])));
+        $near = false;
+        for ($i = 0, $n = count($points); $i < $n; $i += $step) {
+            $d_lat = $points[$i][0] - $image['lat'];
+            $d_lon = ($points[$i][1] - $image['lon']) * $cos;
+            if ($d_lat * $d_lat + $d_lon * $d_lon <= $limit * $limit) {
+                $near = true;
+                break;
+            }
+        }
+        if ($near) {
+            $kept[] = $image;
+        }
+    }
+    return $kept;
 }
 
 /**
@@ -97,25 +156,26 @@ function wpgpxmaps_read_exif(string $file): array
     }
     $taken = $exif['DateTimeOriginal'] ?? $exif['DateTime'] ?? '';
     if (is_string($taken) && '' !== $taken) {
-        $timestamp = strtotime($taken);
-        $result['time'] = false === $timestamp ? 0 : $timestamp;
+        $result['time'] = wpgpxmaps_exif_time($taken, is_string($exif['OffsetTimeOriginal'] ?? null) ? $exif['OffsetTimeOriginal'] : '');
     }
     return $result;
 }
 
 /**
- * EXIF position and time of a media library image, read once and kept in post meta.
+ * EXIF position and time of a media library image, read once and kept in post meta. The stored time depends
+ * on the site's time zone, so the cache is dropped when that setting changes.
  *
  * @return array{lat: float, lon: float, time: int}
  */
 function wpgpxmaps_attachment_exif(int $attachment_id): array
 {
+    $zone = function_exists('wp_timezone_string') ? wp_timezone_string() : 'UTC';
     $cached = get_post_meta($attachment_id, '_wpgpxmaps_exif', true);
-    if (is_array($cached) && isset($cached['lat'], $cached['lon'], $cached['time'])) {
+    if (is_array($cached) && isset($cached['lat'], $cached['lon'], $cached['time']) && ($cached['tz'] ?? null) === $zone) {
         return array('lat' => (float) $cached['lat'], 'lon' => (float) $cached['lon'], 'time' => (int) $cached['time']);
     }
     $exif = wpgpxmaps_read_exif((string) get_attached_file($attachment_id));
-    update_post_meta($attachment_id, '_wpgpxmaps_exif', $exif);
+    update_post_meta($attachment_id, '_wpgpxmaps_exif', $exif + array('tz' => $zone));
     return $exif;
 }
 
@@ -162,8 +222,10 @@ function wpgpxmaps_get_attached_images(int $post_id, array $dt, array $map, int 
 
             $time = $exif['time'];
             if ($time <= 0) {
+                // WordPress reads the naive camera time as UTC; read it again in the site's time zone.
                 $meta = wp_get_attachment_metadata((int) $attachment_id);
-                $time = (int) ($meta['image_meta']['created_timestamp'] ?? 0);
+                $created = (int) ($meta['image_meta']['created_timestamp'] ?? 0);
+                $time = $created > 0 ? wpgpxmaps_exif_time(gmdate('Y-m-d H:i:s', $created)) : 0;
             }
             if ($time <= 0 && !empty($attachment->post_date_gmt) && '0000-00-00 00:00:00' !== $attachment->post_date_gmt) {
                 $time = (int) strtotime($attachment->post_date_gmt . ' UTC');
@@ -232,7 +294,7 @@ function wpgpxmaps_get_nggallery_images(string $galleries, string $images, array
                 continue;
             }
 
-            $time = isset($picture->imagedate) ? (int) strtotime((string) $picture->imagedate) : 0;
+            $time = isset($picture->imagedate) ? wpgpxmaps_exif_time((string) $picture->imagedate) : 0;
             if ($time > 0) {
                 $position = wpgpxmaps_find_item_coordinate($time + $dtoffset, $dt, $map);
                 if (null !== $position) {

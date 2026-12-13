@@ -149,6 +149,7 @@ function wpgpxmaps_settings_sections(): array
 		),
 		__('Advanced options', 'wp-gpx-maps') => array(
 			array('wpgpxmaps_pointsoffset', __('Skip points closer than (meters)', 'wp-gpx-maps')),
+			array('wpgpxmaps_elev_threshold', __('Elevation noise threshold (meters)', 'wp-gpx-maps'), __('Altitude changes smaller than this do not count as climbing or descent. GPS and barometer noise otherwise inflates the totals; 0 counts every change.', 'wp-gpx-maps')),
 			array('wpgpxmaps_donotreducegpx', __('Do not reduce GPX', 'wp-gpx-maps'), __('Keep every point of long tracks (slower).', 'wp-gpx-maps')),
 		),
 	);
@@ -169,11 +170,14 @@ function wpgpxmaps_render_setting_field(string $option, string $label, string $h
 
 	switch ($definition['type']) {
 		case 'bool':
+			echo '<label class="wpgpxmaps-switch">';
 			printf('<input type="checkbox" id="%1$s" name="%2$s" value="true"%3$s />', $id, $name, checked(wpgpxmaps_bool($value), true, false)); // phpcs:ignore WordPress.Security.EscapeOutput
+			echo '<span class="wpgpxmaps-switch-ui" aria-hidden="true"></span>';
 			if ('' !== $hint) {
-				echo ' <span class="description">' . esc_html($hint) . '</span>';
+				echo '<span class="wpgpxmaps-switch-text">' . esc_html($hint) . '</span>';
 				$hint = '';
 			}
+			echo '</label>';
 			break;
 		case 'enum':
 			echo '<select id="' . $id . '" name="' . $name . '">';
@@ -191,7 +195,7 @@ function wpgpxmaps_render_setting_field(string $option, string $label, string $h
 			} elseif (!preg_match('/^#[0-9a-f]{6}$/i', $value)) {
 				$value = (string) $definition['default'];
 			}
-			echo '<input type="color" id="' . $id . '" name="' . $name . '" value="' . esc_attr($value) . '" />';
+			echo '<input type="color" id="' . $id . '" name="' . $name . '" value="' . esc_attr($value) . '" /> <code class="wpgpxmaps-hex">' . esc_html($value) . '</code>';
 			break;
 		case 'number':
 			printf(
@@ -229,15 +233,26 @@ function wpgpxmaps_admin_settings_tab(): void
 		return;
 	}
 
-	echo '<form method="post" action="' . esc_url(admin_url('options.php')) . '">';
+	echo '<form method="post" action="' . esc_url(admin_url('options.php')) . '" class="wpgpxmaps-settings">';
 	settings_fields('wpgpxmaps_settings');
 
-	foreach (wpgpxmaps_settings_sections() as $title => $fields) {
-		echo '<div class="wpgpxmaps-card"><h2 class="title">' . esc_html($title) . '</h2><table class="form-table" role="presentation">';
+	$sections = wpgpxmaps_settings_sections();
+	echo '<nav class="wpgpxmaps-subnav" aria-label="' . esc_attr__('Settings', 'wp-gpx-maps') . '">';
+	$index = 0;
+	foreach (array_keys($sections) as $title) {
+		echo '<a href="#wpgpxmaps-section-' . (int) $index . '">' . esc_html((string) $title) . '</a>';
+		++$index;
+	}
+	echo '</nav>';
+
+	$index = 0;
+	foreach ($sections as $title => $fields) {
+		echo '<section class="wpgpxmaps-card" id="wpgpxmaps-section-' . (int) $index . '"><h2 class="title">' . esc_html((string) $title) . '</h2><table class="form-table" role="presentation">';
 		foreach ($fields as $field) {
 			wpgpxmaps_render_setting_field($field[0], $field[1], $field[2] ?? '');
 		}
-		echo '</table></div>';
+		echo '</table></section>';
+		++$index;
 	}
 
 	echo '<div class="wpgpxmaps-actions">';

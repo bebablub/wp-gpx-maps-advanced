@@ -23,19 +23,6 @@
       maximumFractionDigits: dec,
     });
 
-  const esc = (text) =>
-    String(text).replace(
-      /[&<>"']/g,
-      (c) =>
-        ({
-          "&": "&amp;",
-          "<": "&lt;",
-          ">": "&gt;",
-          '"': "&quot;",
-          "'": "&#39;",
-        })[c],
-    );
-
   const isNumber = (value) =>
     typeof value === "number" && Number.isFinite(value);
 
@@ -44,6 +31,28 @@
       el.removeChild(el.firstChild);
     }
   };
+
+  /** Reads a CSS custom property of an element, with a fallback. */
+  const cssVar = (el, name, fallback) => {
+    const value = el
+      ? window.getComputedStyle(el).getPropertyValue(name).trim()
+      : "";
+    return value || fallback;
+  };
+
+  const pad2 = (n) => String(n).padStart(2, "0");
+
+  /** Decimal minutes (5.5) as m:ss (5:30). */
+  function fmtPace(minutes) {
+    const total = Math.round(minutes * 60);
+    return `${Math.floor(total / 60)}:${pad2(total % 60)}`;
+  }
+
+  /** Seconds as hh:mm:ss. */
+  function fmtDuration(seconds) {
+    const s = Math.max(0, Math.round(seconds));
+    return `${pad2(Math.floor(s / 3600))}:${pad2(Math.floor((s % 3600) / 60))}:${pad2(s % 60)}`;
+  }
 
   /** Approximate (equirectangular) squared distance; `cosLat` is cos(latitude) of the reference point. */
   function distance2(a, lat, lng, cosLat) {
@@ -79,6 +88,11 @@
     }
     const match = value.match(/\d+(\.\d+)?/g);
     return match ? match.slice(0, 3).map(Number) : [51, 102, 204];
+  }
+
+  function withAlpha(color, alpha) {
+    const [r, g, b] = toRgb(color);
+    return `rgba(${r},${g},${b},${alpha})`;
   }
 
   /** Blends `from` towards red; alpha 0 keeps the base color. */
@@ -299,48 +313,46 @@
       google.maps.marker.AdvancedMarkerElement,
     );
 
-  // Same look as before: yellow mountain pin, red rocket pin; start/end/waypoint/GPS get simple pins
-  // unless the shortcode or the settings provide an image.
+  // Flat pins in the colours of the chart palette: mountain pin (altitude), rocket pin (speed);
+  // start/end/waypoint/GPS get simple pins unless the shortcode or the settings provide an image.
   const PINS = {
     altitude: {
       glyph: "\u26F0",
-      background: "#f9ab00",
-      borderColor: "#c97d00",
+      background: "#0099cc",
+      borderColor: "#006e91",
       glyphColor: "#ffffff",
     },
     speed: {
       glyph: "\uD83D\uDE80",
-      background: "#d93025",
-      borderColor: "#9b1c17",
+      background: "#f26b1d",
+      borderColor: "#b84d0f",
       glyphColor: "#ffffff",
     },
     start: {
       glyph: "\u25B6",
-      background: "#188038",
-      borderColor: "#0b5d27",
+      background: "#2f9e6e",
+      borderColor: "#1f7350",
       glyphColor: "#ffffff",
     },
     end: {
       glyph: "\uD83C\uDFC1",
-      background: "#3c4043",
-      borderColor: "#202124",
+      background: "#1d1d1d",
+      borderColor: "#000000",
       glyphColor: "#ffffff",
     },
     waypoint: {
       glyph: "",
-      background: "#188038",
-      borderColor: "#0b5d27",
+      background: "#2f9e6e",
+      borderColor: "#1f7350",
       glyphColor: "#ffffff",
     },
     gps: {
       glyph: "",
-      background: "#4285f4",
-      borderColor: "#1a56c4",
+      background: "#25ceff",
+      borderColor: "#0099cc",
       glyphColor: "#ffffff",
     },
   };
-  const DEFAULT_CURRENT_ICON =
-    "https://maps.google.com/mapfiles/kml/pal4/icon25.png";
 
   /** Builds a PinElement without using the deprecated `glyph` / `element` members. */
   function createPin(pin) {
@@ -360,14 +372,19 @@
 
   /**
    * Creates a marker (AdvancedMarkerElement when a Map ID is set, classic Marker otherwise).
-   * Options: map, position, title, zIndex, iconUrl (image) or pin {glyph, background, borderColor,
-   * glyphColor}; the classic Marker draws a coloured circle with the glyph instead of a pin.
+   * Options: map, position, title, zIndex, iconUrl (image), dot (current position dot) or pin
+   * {glyph, background, borderColor, glyphColor}; the classic Marker draws a coloured circle with the
+   * glyph instead of a pin.
    */
   function createMarker(map, o) {
     if (useAdvancedMarkers()) {
       let content;
       if (o.pin) {
         content = createPin(o.pin);
+      } else if (o.dot && !o.iconUrl) {
+        content = document.createElement("div");
+        content.className = "wpgpxmaps_dot";
+        content.style.transform = "translateY(50%)";
       } else if (o.iconUrl) {
         content = document.createElement("img");
         content.src = o.iconUrl;
@@ -422,6 +439,15 @@
           fontSize: "12px",
         };
       }
+    } else if (o.dot && !o.iconUrl) {
+      options.icon = {
+        path: google.maps.SymbolPath.CIRCLE,
+        scale: 8,
+        fillColor: "#0099cc",
+        fillOpacity: 1,
+        strokeColor: "#ffffff",
+        strokeWeight: 3,
+      };
     } else if (o.iconUrl) {
       options.icon = o.iconUrl;
     }
@@ -643,14 +669,26 @@
 
   function createImageOverlayClass() {
     return class WpgpxImageOverlay extends google.maps.OverlayView {
-      constructor(map, position, src, anchor, label) {
+      constructor(map, position, src, label, onActivate) {
         super();
         this._latlng = new google.maps.LatLng(position.lat, position.lng);
         this._src = src;
-        this._anchor = anchor;
         this._label = label;
+        this._onActivate = onActivate;
         this._div = null;
+        this._badge = null;
+        this._visible = true;
+        this._stacked = false;
+        this._count = 0;
         this.setMap(map);
+      }
+
+      get latlng() {
+        return this._latlng;
+      }
+
+      get count() {
+        return this._count;
       }
 
       onAdd() {
@@ -658,43 +696,68 @@
         img.className = "myngimages";
         img.src = this._src;
         img.alt = "";
-        if (this._anchor) {
-          img.setAttribute("role", "button");
-          img.tabIndex = 0;
-          img.title = this._label;
-          img.setAttribute("aria-label", this._label);
-          const open = () => openImageLink(this._anchor);
-          img.addEventListener("click", open);
-          img.addEventListener("keydown", (event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              open();
-            }
-          });
-        }
+        img.setAttribute("role", "button");
+        img.tabIndex = 0;
+        img.title = this._label;
+        img.setAttribute("aria-label", this._label);
+        img.addEventListener("click", () => this._onActivate());
+        img.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            this._onActivate();
+          }
+        });
+        const badge = document.createElement("span");
+        badge.className = "wpgpxmaps_photo_badge";
+        badge.setAttribute("aria-hidden", "true");
         this._div = img;
-        this.getPanes().overlayMouseTarget.appendChild(img);
+        this._badge = badge;
+        const pane = this.getPanes().overlayMouseTarget;
+        pane.appendChild(img);
+        pane.appendChild(badge);
+        this._apply();
       }
 
       draw() {
         const point = this.getProjection().fromLatLngToDivPixel(this._latlng);
         if (point && this._div) {
-          this._div.style.left = `${point.x}px`;
-          this._div.style.top = `${point.y}px`;
+          [this._div, this._badge].forEach((el) => {
+            el.style.left = `${point.x}px`;
+            el.style.top = `${point.y}px`;
+          });
         }
       }
 
       onRemove() {
-        if (this._div && this._div.parentNode) {
-          this._div.parentNode.removeChild(this._div);
-        }
+        [this._div, this._badge].forEach((el) => {
+          if (el && el.parentNode) {
+            el.parentNode.removeChild(el);
+          }
+        });
         this._div = null;
+        this._badge = null;
+      }
+
+      _apply() {
+        if (!this._div) {
+          return;
+        }
+        const shown = this._visible && !this._stacked;
+        this._div.style.display = shown ? "" : "none";
+        this._badge.style.display = shown && this._count > 0 ? "" : "none";
+        this._badge.textContent = `+${this._count}`;
       }
 
       setVisible(visible) {
-        if (this._div) {
-          this._div.style.display = visible ? "" : "none";
-        }
+        this._visible = visible;
+        this._apply();
+      }
+
+      /** `stacked` hides this photo behind another one; `count` is how many photos it stands for. */
+      setStack(stacked, count) {
+        this._stacked = stacked;
+        this._count = count;
+        this._apply();
       }
     };
   }
@@ -775,6 +838,47 @@
     const overlays = [];
     let visible = true;
     let next = 0;
+    let pending = 0;
+    const root = byId(`wpgpxmaps_${ctx.cfg.id}`);
+    const stackDistance =
+      (parseFloat(cssVar(root, "--wpgpxmaps-img-size", "44")) || 44) * 0.9;
+
+    // Photos closer than a thumbnail on screen collapse into one thumbnail with a "+n" badge;
+    // a click on it zooms in until they separate.
+    const declutter = () => {
+      pending = 0;
+      const projection = ctx.map.getProjection();
+      const zoom = ctx.map.getZoom();
+      if (!projection || !isNumber(zoom)) {
+        return;
+      }
+      const scale = 2 ** zoom;
+      const placed = [];
+      overlays.forEach((overlay) => {
+        const world = projection.fromLatLngToPoint(overlay.latlng);
+        const x = world.x * scale;
+        const y = world.y * scale;
+        const host = placed.find(
+          (p) =>
+            Math.abs(p.x - x) < stackDistance &&
+            Math.abs(p.y - y) < stackDistance,
+        );
+        if (host) {
+          host.count++;
+          overlay.setStack(true, 0);
+        } else {
+          placed.push({ overlay, x, y, count: 0 });
+        }
+      });
+      placed.forEach((p) => p.overlay.setStack(false, p.count));
+    };
+    const scheduleDeclutter = () => {
+      if (!pending) {
+        pending = window.requestAnimationFrame(declutter);
+      }
+    };
+    ctx.map.addListener("zoom_changed", scheduleDeclutter);
+    ctx.map.addListener("idle", scheduleDeclutter);
 
     const loadNext = () => {
       if (next >= items.length) {
@@ -788,13 +892,22 @@
           ctx.map,
           item.position,
           item.src,
-          item.anchor,
           item.label,
+          () => {
+            const zoom = ctx.map.getZoom();
+            if (overlay.count > 0 && isNumber(zoom) && zoom < 18) {
+              ctx.map.panTo(overlay.latlng);
+              ctx.map.setZoom(Math.min(18, zoom + 2));
+            } else if (item.anchor) {
+              openImageLink(item.anchor);
+            }
+          },
         );
         overlays.push(overlay);
         if (!visible) {
           overlay.setVisible(false);
         }
+        scheduleDeclutter();
         done();
       };
       probe.onerror = done;
@@ -872,20 +985,13 @@
     button.appendChild(svg);
   }
 
-  /** Square white map control in the style of the Google Maps buttons. */
+  /** Flat square map control (styled by .wpgpxmaps_ctl in the stylesheet). */
   function makeControlButton(icon, label) {
     const button = document.createElement("button");
     button.type = "button";
+    button.className = "wpgpxmaps_ctl";
     button.title = label;
     button.setAttribute("aria-label", label);
-    button.style.cssText =
-      "display:flex;align-items:center;justify-content:center;width:40px;height:40px;margin:10px;padding:0;border:0;border-radius:2px;background:var(--wpgpxmaps-ctl-bg,#fff);color:var(--wpgpxmaps-ctl-fg,#666);box-shadow:0 1px 4px -1px rgba(0,0,0,.3);cursor:pointer";
-    button.addEventListener("mouseenter", () => {
-      button.style.color = "var(--wpgpxmaps-ctl-hover,#000)";
-    });
-    button.addEventListener("mouseleave", () => {
-      button.style.color = "var(--wpgpxmaps-ctl-fg,#666)";
-    });
     setControlIcon(button, icon);
     return button;
   }
@@ -926,6 +1032,7 @@
   }
 
   const MAX_ARROWS_PER_BLOCK = 150;
+  const casingColor = (dark) => (dark ? "#1d1d1d" : "#ffffff");
   const ARROW_DIRECTION_SPAN = 25; // meters of track used to get a stable heading
 
   /**
@@ -1011,13 +1118,29 @@
         map,
         path,
         strokeColor: color,
-        strokeOpacity: 0.7,
+        strokeOpacity: 0.95,
         strokeWeight: 4,
+        zIndex: 2,
         icons: icons || undefined,
       });
       poly.addListener("mouseover", onHover);
       poly.addListener("mousemove", onHover);
       return poly;
+    };
+
+    // A light (dark) under-stroke keeps the track readable on satellite and busy maps.
+    const addCasing = (path) => {
+      ctx.casings.push(
+        new google.maps.Polyline({
+          map,
+          path,
+          clickable: false,
+          strokeColor: casingColor(ctx.dark),
+          strokeOpacity: 0.85,
+          strokeWeight: 7,
+          zIndex: 1,
+        }),
+      );
     };
 
     const arrowSpacing =
@@ -1029,6 +1152,7 @@
       }
       const base = colors[blockNumber % colors.length];
       const blockPath = indices.map((i) => pts[i]);
+      addCasing(blockPath);
       if (!grades) {
         addPolyline(blockPath, base, null);
         drawArrows(map, blockPath, base, arrowSpacing);
@@ -1110,7 +1234,8 @@
       ctx.current = createMarker(map, {
         position: first,
         title: I18N.currentPosition || "",
-        iconUrl: icons.current || DEFAULT_CURRENT_ICON,
+        iconUrl: icons.current || "",
+        dot: true,
         zIndex: 4,
       });
     }
@@ -1579,6 +1704,9 @@
       ctx.dark = dark;
       setThemeClass(root, cfg, dark);
       map.setOptions({ styles: dark ? DARK_MAP_STYLES : null });
+      ctx.casings.forEach((line) =>
+        line.setOptions({ strokeColor: casingColor(dark) }),
+      );
       refreshTileLayers(map, ctx.tileIds, dark);
       if (ctx.themeChart) {
         ctx.themeChart();
@@ -1684,7 +1812,9 @@
         tileIds,
         chart: null,
         current: null,
-        indexToRow: new Map(),
+        root,
+        casings: [],
+        rowForIndex: null,
       };
       ctx.setMarker = (point) => {
         if (ctx.current) {
@@ -1709,7 +1839,7 @@
           return;
         }
         ctx.setMarker(pts[best]);
-        const row = ctx.indexToRow.get(best);
+        const row = ctx.rowForIndex ? ctx.rowForIndex(best) : undefined;
         if (ctx.chart && row !== undefined) {
           const points = ctx.chart.series
             .map((s) => s.data[row])

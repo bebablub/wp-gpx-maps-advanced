@@ -72,6 +72,7 @@ function wpgpxmaps_shortcode_options(array $attr): array
     };
 
     $map_types = wpgpxmaps_map_types();
+    $palette = wpgpxmaps_default_palette();
 
     // Direction arrows: the shortcode attribute wins, otherwise the setting (when enabled).
     $arrows_km = 0.0;
@@ -94,6 +95,7 @@ function wpgpxmaps_shortcode_options(array $attr): array
         'uomspeed' => $choice('uomspeed', 'wpgpxmaps_unit_of_measure_speed', array('0', '1', '2', '3', '4', '5', '6'), '0'),
         'distance_type' => (int) $choice('distancetype', 'wpgpxmaps_distance_type', array('0', '1', '2'), '0'),
         'pointsoffset' => $n('pointsoffset', 'wpgpxmaps_pointsoffset', 10.0, 0.0, 10000.0),
+        'elev_threshold' => $n('elevthreshold', 'wpgpxmaps_elev_threshold', 3.0, 0.0, 50.0),
         'reduce' => !$b('donotreducegpx', 'wpgpxmaps_donotreducegpx', true),
         'skipcache' => $b('skipcache', 'wpgpxmaps_skipcache', false),
         'privacy' => $b('privacymode', 'wpgpxmaps_privacymode', false),
@@ -117,13 +119,13 @@ function wpgpxmaps_shortcode_options(array $attr): array
         'summary_down' => $b('summaryeledown', 'wpgpxmaps_summary_total_ele_down', false),
         'summary_speed' => $b('summaryavgspeed', 'wpgpxmaps_summary_avg_speed', false),
         'summary_time' => $b('summarytotaltime', 'wpgpxmaps_summary_total_time', false),
-        'colors_map' => wpgpxmaps_sanitize_color_list($f('mlinecolor', 'wpgpxmaps_map_line_color', '#3366cc'), '#3366cc'),
-        'color_ele' => wpgpxmaps_sanitize_color($f('glinecolor', 'wpgpxmaps_graph_line_color', '#3366cc'), '#3366cc'),
-        'color_speed' => wpgpxmaps_sanitize_color($f('glinecolorspeed', 'wpgpxmaps_graph_line_color_speed', '#ff0000'), '#ff0000'),
-        'color_hr' => wpgpxmaps_sanitize_color($f('glinecolorhr', 'wpgpxmaps_graph_line_color_hr', '#ff77bd'), '#ff77bd'),
-        'color_atemp' => wpgpxmaps_sanitize_color($f('glinecoloratemp', 'wpgpxmaps_graph_line_color_atemp', '#ff77bd'), '#ff77bd'),
-        'color_cad' => wpgpxmaps_sanitize_color($f('glinecolorcad', 'wpgpxmaps_graph_line_color_cad', '#beecff'), '#beecff'),
-        'color_grade' => wpgpxmaps_sanitize_color($f('glinecolorgrade', 'wpgpxmaps_graph_line_color_grade', '#beecff'), '#beecff'),
+        'colors_map' => wpgpxmaps_sanitize_color_list($f('mlinecolor', 'wpgpxmaps_map_line_color', $palette['wpgpxmaps_map_line_color'][0]), $palette['wpgpxmaps_map_line_color'][0]),
+        'color_ele' => wpgpxmaps_sanitize_color($f('glinecolor', 'wpgpxmaps_graph_line_color', $palette['wpgpxmaps_graph_line_color'][0]), $palette['wpgpxmaps_graph_line_color'][0]),
+        'color_speed' => wpgpxmaps_sanitize_color($f('glinecolorspeed', 'wpgpxmaps_graph_line_color_speed', $palette['wpgpxmaps_graph_line_color_speed'][0]), $palette['wpgpxmaps_graph_line_color_speed'][0]),
+        'color_hr' => wpgpxmaps_sanitize_color($f('glinecolorhr', 'wpgpxmaps_graph_line_color_hr', $palette['wpgpxmaps_graph_line_color_hr'][0]), $palette['wpgpxmaps_graph_line_color_hr'][0]),
+        'color_atemp' => wpgpxmaps_sanitize_color($f('glinecoloratemp', 'wpgpxmaps_graph_line_color_atemp', $palette['wpgpxmaps_graph_line_color_atemp'][0]), $palette['wpgpxmaps_graph_line_color_atemp'][0]),
+        'color_cad' => wpgpxmaps_sanitize_color($f('glinecolorcad', 'wpgpxmaps_graph_line_color_cad', $palette['wpgpxmaps_graph_line_color_cad'][0]), $palette['wpgpxmaps_graph_line_color_cad'][0]),
+        'color_grade' => wpgpxmaps_sanitize_color($f('glinecolorgrade', 'wpgpxmaps_graph_line_color_grade', $palette['wpgpxmaps_graph_line_color_grade'][0]), $palette['wpgpxmaps_graph_line_color_grade'][0]),
         'ele_from' => $optional_number('chartfrom1', 'wpgpxmaps_graph_offset_from1'),
         'ele_to' => $optional_number('chartto1', 'wpgpxmaps_graph_offset_to1'),
         'speed_from' => $optional_number('chartfrom2', 'wpgpxmaps_graph_offset_from2'),
@@ -153,6 +155,7 @@ function wpgpxmaps_chart_series(array $track, array $o): array
     $has = $track['has'];
     $series = array(
         'dist' => array(),
+        'time' => array(),
         'ele' => array(),
         'speed' => array(),
         'hr' => array(),
@@ -173,10 +176,22 @@ function wpgpxmaps_chart_series(array $track, array $o): array
         return $series;
     }
 
+    // Seconds since the first timestamp; lets the frontend work out time and moving speed of a zoomed range.
+    $start_time = null;
+    foreach ($track['dt'] as $stamp) {
+        if (null !== $stamp) {
+            $start_time = (int) $stamp;
+            break;
+        }
+    }
+
     $count = count($track['dist']);
     for ($i = 0; $i < $count; $i++) {
         if (null === $track['dist'][$i]) {
             $series['dist'][] = null;
+            if (null !== $start_time) {
+                $series['time'][] = null;
+            }
             foreach (array('ele', 'speed', 'hr', 'atemp', 'cad', 'grade') as $key) {
                 if ($wanted[$key]) {
                     $series[$key][] = null;
@@ -185,6 +200,9 @@ function wpgpxmaps_chart_series(array $track, array $o): array
             continue;
         }
         $series['dist'][] = round(wpgpxmaps_convert_distance((float) $track['dist'][$i], $o['uom']), 2);
+        if (null !== $start_time) {
+            $series['time'][] = null === $track['dt'][$i] ? null : (int) $track['dt'][$i] - $start_time;
+        }
 
         if ($wanted['ele']) {
             $ele = $track['ele'][$i];
@@ -211,7 +229,7 @@ function wpgpxmaps_chart_series(array $track, array $o): array
 /**
  * Summary table below the chart.
  */
-function wpgpxmaps_summary_html(array $track, array $o, array $series, string $r): string
+function wpgpxmaps_summary_html(array $track, array $o, string $r): string
 {
     if (!$o['summary']) {
         return '';
@@ -219,9 +237,10 @@ function wpgpxmaps_summary_html(array $track, array $o, array $series, string $r
     $stats = $track['stats'];
     $rows = array();
     $add = static function (string $class, string $label, string $value) use (&$rows): void {
-        $rows[] = '<span class="' . esc_attr($class) . '"><span class="summarylabel">' . esc_html($label) . ':</span><span class="summaryvalue"> ' . esc_html($value) . '</span></span>';
+        $rows[] = '<span class="' . esc_attr($class) . '"><span class="summarylabel">' . esc_html($label) . '</span><span class="summaryvalue">' . esc_html($value) . '</span></span>';
     };
-    $has_ele = !empty($series['ele']);
+    // Independent of the charts: the tiles show whatever the file contains.
+    $has_ele = !empty($track['has']['ele']);
 
     if ($o['summary_len'] && $stats['totalLength'] > 0) {
         $add('totlen', __('Total distance', 'wp-gpx-maps'), wpgpxmaps_format_distance((float) $stats['totalLength'], $o['uom']));
@@ -236,30 +255,31 @@ function wpgpxmaps_summary_html(array $track, array $o, array $series, string $r
         $add('minele', __('Min elevation', 'wp-gpx-maps'), wpgpxmaps_format_elevation((float) $stats['minEle'], $o['uom']));
     }
     if ($o['summary_down'] && $has_ele) {
-        $add('totaleledown', __('Total descent', 'wp-gpx-maps'), wpgpxmaps_format_elevation((float) $stats['totalEleDown'], $o['uom']));
+        $add('totaleledown', __('Total descent', 'wp-gpx-maps'), wpgpxmaps_format_elevation(abs((float) $stats['totalEleDown']), $o['uom']));
     }
     if ($o['summary_avg'] && $has_ele) {
         $add('avgele', __('Avg elevation', 'wp-gpx-maps'), wpgpxmaps_format_elevation((float) $stats['avgEle'], $o['uom']));
     }
-    if ($o['summary_speed'] && !empty($series['speed'])) {
+    if ($o['summary_speed'] && $stats['avgSpeed'] > 0) {
         $add('avgspeed', __('Average speed', 'wp-gpx-maps'), wpgpxmaps_format_speed((float) $stats['avgSpeed'], $o['uomspeed']));
     }
 
     $total_time = (int) $stats['maxTime'] - (int) $stats['minTime'];
-    if ($o['summary_time'] && $stats['maxTime'] > 0) {
+    if ($o['summary_time'] && $total_time > 0) {
         $add('totaltime', __('Total Time', 'wp-gpx-maps'), wpgpxmaps_format_duration($total_time));
+        if ($stats['moving'] > 0) {
+            $add('movingtime', __('Moving time', 'wp-gpx-maps'), wpgpxmaps_format_duration((int) $stats['moving']));
+            $add('moveratio', __('Move ratio', 'wp-gpx-maps'), wpgpxmaps_number(min(100.0, $stats['moving'] / $total_time * 100), 0) . '%');
+        }
     }
-    if ($total_time > 0 && $stats['moving'] > 0) {
-        $add('moveratio', __('Move ratio', 'wp-gpx-maps'), round($stats['moving'] / $total_time * 100) . '%');
-    }
-    if ($stats['climbing'] > 0) {
+    if ($o['summary_up'] && $has_ele && $stats['climbing'] > 0) {
         $add('timeclimb', __('Time climbing', 'wp-gpx-maps'), wpgpxmaps_format_duration((int) $stats['climbing']));
-    }
-    if ($stats['climbSpeed'] > 0) {
-        $add('avgclimbspeed', __('Avg climbing speed', 'wp-gpx-maps'), wpgpxmaps_format_speed((float) $stats['climbSpeed'], $o['uomspeed']));
+        if ($stats['climbSpeed'] > 0) {
+            $add('avgclimbspeed', __('Avg climbing speed', 'wp-gpx-maps'), wpgpxmaps_format_speed((float) $stats['climbSpeed'], $o['uomspeed']));
+        }
     }
 
-    return $rows ? '<div id="wpgpxmaps_summary_' . esc_attr($r) . '" class="wpgpxmaps_summary">' . implode('', $rows) . '</div>' : '';
+    return $rows ? '<div id="wpgpxmaps_summary_' . esc_attr($r) . '" class="wpgpxmaps_summary" role="group" aria-label="' . esc_attr__('Track summary', 'wp-gpx-maps') . '">' . implode('', $rows) . '</div>' : '';
 }
 
 /**
@@ -283,6 +303,7 @@ function handle_WP_GPX_Maps_Shortcodes($attr, $content = '', $tag = ''): string
             'distance_type' => $o['distance_type'],
             'privacy' => $o['privacy'],
             'skipcache' => $o['skipcache'],
+            'elev_threshold' => $o['elev_threshold'],
         )
     );
     if (is_wp_error($track)) {
@@ -305,10 +326,14 @@ function handle_WP_GPX_Maps_Shortcodes($attr, $content = '', $tag = ''): string
     if ('' !== $o['ng_galleries'] || '' !== $o['ng_images']) {
         $images = array_merge($images, wpgpxmaps_get_nggallery_images($o['ng_galleries'], $o['ng_images'], $track['dt'], $track['map'], $o['dtoffset']));
     }
+    if ($o['privacy'] && $images) {
+        $images = wpgpxmaps_filter_images_privacy($images, $track['map']);
+    }
 
     $waypoints = array();
     if ($o['waypoints']) {
-        foreach ($track['waypoints'] as $waypoint) {
+        $source_waypoints = $o['privacy'] ? wpgpxmaps_filter_images_privacy($track['waypoints'], $track['map']) : $track['waypoints'];
+        foreach ($source_waypoints as $waypoint) {
             $icon = wpgpxmaps_waypoint_icon_url((string) $waypoint['sym']);
             $waypoints[] = array(
                 'lat' => $waypoint['lat'],
@@ -368,7 +393,11 @@ function handle_WP_GPX_Maps_Shortcodes($attr, $content = '', $tag = ''): string
             'elevation' => in_array($o['uom'], array('1', '5'), true) ? 'ft' : 'm',
             'speed' => wpgpxmaps_speed_unit($o['uomspeed']),
             'paceSpeed' => in_array($o['uomspeed'], array('3', '4', '6'), true),
+            'speedCode' => $o['uomspeed'],
+            'distFactor' => wpgpxmaps_convert_distance(1.0, $o['uom']),
+            'eleFactor' => wpgpxmaps_convert_elevation(1.0, $o['uom']),
         ),
+        'eleThreshold' => $o['elev_threshold'],
         'elevColor' => array(
             'enabled' => $o['elev_color'],
             'threshold' => $o['elev_thresh'],
@@ -416,7 +445,7 @@ function handle_WP_GPX_Maps_Shortcodes($attr, $content = '', $tag = ''): string
     $html .= '<div id="report_' . $id_attr . '" class="report"></div>';
     $html .= '<script type="application/json" class="wpgpxmaps-config">' . $json . '</script>';
     $html .= '</div>';
-    $html .= wpgpxmaps_summary_html($track, $o, $series, $r);
+    $html .= wpgpxmaps_summary_html($track, $o, $r);
 
     // The download link would hand out the full track that privacy mode trims.
     if ($o['download'] && !$o['privacy']) {

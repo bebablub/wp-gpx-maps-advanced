@@ -15,9 +15,29 @@ add_action('admin_enqueue_scripts', 'wpgpxmaps_admin_assets');
 
 function wpgpxmaps_admin_assets(): void
 {
-	if (wpgpxmaps_is_plugin_screen()) {
-		wp_enqueue_style('wpgpxmaps-admin', plugins_url('css/wp-gpx-maps-admin.css', WPGPXMAPS_FILE), array(), WPGPXMAPS_VERSION);
+	if (!wpgpxmaps_is_plugin_screen()) {
+		return;
 	}
+	wp_enqueue_style('wpgpxmaps-admin', plugins_url('css/wp-gpx-maps-admin.css', WPGPXMAPS_FILE), array(), WPGPXMAPS_VERSION);
+	wp_enqueue_script('wpgpxmaps-admin', plugins_url('js/wp-gpx-maps-admin.js', WPGPXMAPS_FILE), array(), WPGPXMAPS_VERSION, true);
+	$strings = wp_json_encode(
+		array(
+			'copy' => __('Copy', 'wp-gpx-maps'),
+			'copied' => __('Copied', 'wp-gpx-maps'),
+			'noFile' => __('No file selected', 'wp-gpx-maps'),
+			'noResults' => __('Nothing found.', 'wp-gpx-maps'),
+		),
+		JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+	);
+	wp_add_inline_script('wpgpxmaps-admin', 'window.WPGPXMAPS_ADMIN = ' . (false === $strings ? '{}' : $strings) . ';', 'before');
+}
+
+/**
+ * Code snippet with a copy button (the button is wired up by js/wp-gpx-maps-admin.js).
+ */
+function wpgpxmaps_admin_copy_code(string $text): string
+{
+	return '<span class="wpgpxmaps-copy"><code>' . esc_html($text) . '</code><button type="button" class="button button-small wpgpxmaps-copy-btn" data-copy="' . esc_attr($text) . '">' . esc_html__('Copy', 'wp-gpx-maps') . '</button></span>';
 }
 
 function wpgpxmaps_admin_menu(): void
@@ -76,7 +96,7 @@ function wpgpxmaps_admin_page(): void
 
 	$gpx_dir = wpgpxmaps_gpx_folder_path();
 
-	echo '<div class="wrap wpgpxmaps-admin"><h1>' . esc_html__('WP GPX Maps', 'wp-gpx-maps') . '</h1>';
+	echo '<div class="wrap wpgpxmaps-admin"><header class="wpgpxmaps-head"><h1>' . esc_html__('WP GPX Maps', 'wp-gpx-maps') . '</h1><span class="wpgpxmaps-version">v' . esc_html(WPGPXMAPS_VERSION) . '</span></header><hr class="wp-header-end" />';
 
 	if ('' === $gpx_dir || (!is_dir($gpx_dir) && !wp_mkdir_p($gpx_dir))) {
 		echo '<div class="notice notice-error"><p>' . esc_html__('The GPX folder could not be created. Create it and make it writable, or upload tracks manually.', 'wp-gpx-maps') . '</p></div>';
@@ -85,17 +105,18 @@ function wpgpxmaps_admin_page(): void
 		echo '<div class="notice notice-warning"><p>' . esc_html__('The cache folder could not be created. Tracks will not be cached and pages may be slower.', 'wp-gpx-maps') . '</p></div>';
 	}
 
-	echo '<h2 class="nav-tab-wrapper">';
+	echo '<nav class="wpgpxmaps-tabs" aria-label="' . esc_attr__('WP GPX Maps', 'wp-gpx-maps') . '">';
 	foreach ($tabs as $slug => $label) {
 		$url = add_query_arg(array('page' => 'WP-GPX-Maps', 'tab' => $slug), admin_url(current_user_can('manage_options') ? 'options-general.php' : 'admin.php'));
 		printf(
-			'<a class="nav-tab%s" href="%s">%s</a>',
-			$slug === $tab ? ' nav-tab-active' : '',
+			'<a class="wpgpxmaps-tab%s" href="%s"%s>%s</a>',
+			$slug === $tab ? ' is-active' : '',
 			esc_url($url),
+			$slug === $tab ? ' aria-current="page"' : '',
 			esc_html($label)
 		);
 	}
-	echo '</h2>';
+	echo '</nav>';
 
 	if ('tracks' === $tab) {
 		require_once WPGPXMAPS_DIR . 'wp-gpx-maps_admin_tracks.php';
@@ -128,16 +149,17 @@ function wpgpxmaps_shortcode_attributes(): array
 		'waypoints' => __('Show the GPX waypoints on the map (default false).', 'wp-gpx-maps'),
 		'donotreducegpx' => __('Keep every point instead of reducing long tracks (set in Settings; on after a fresh install).', 'wp-gpx-maps'),
 		'pointsoffset' => __('Skip points closer than N meters (default 10).', 'wp-gpx-maps'),
+		'elevthreshold' => __('Elevation noise threshold in meters (default 3): smaller altitude changes do not count as climbing or descent.', 'wp-gpx-maps'),
 		'distancetype' => __('0 = normal, 1 = flat (ignore altitude), 2 = climb only.', 'wp-gpx-maps'),
 		'uom' => __('Distance and altitude unit: 0 = m/m, 1 = ft/mi, 2 = m/km, 3 = m/NM, 4 = m/mi, 5 = ft/NM.', 'wp-gpx-maps'),
 		'uomspeed' => __('Speed unit: 0 = m/s, 1 = km/h, 2 = mi/h, 3 = min/km, 4 = min/mi, 5 = knots, 6 = min/100m.', 'wp-gpx-maps'),
 		'mlinecolor' => __('Map line color, or several colors separated by spaces (one per track segment).', 'wp-gpx-maps'),
-		'glinecolor' => __('Altitude line color (default #3366cc).', 'wp-gpx-maps'),
-		'glinecolorspeed' => __('Speed line color (default #ff0000).', 'wp-gpx-maps'),
-		'glinecolorhr' => __('Heart rate line color (default #ff77bd).', 'wp-gpx-maps'),
-		'glinecoloratemp' => __('Temperature line color (default #ff77bd).', 'wp-gpx-maps'),
-		'glinecolorcad' => __('Cadence line color (default #beecff).', 'wp-gpx-maps'),
-		'glinecolorgrade' => __('Grade line color (default #beecff).', 'wp-gpx-maps'),
+		'glinecolor' => __('Altitude line color (default #0099cc).', 'wp-gpx-maps'),
+		'glinecolorspeed' => __('Speed line color (default #f26b1d).', 'wp-gpx-maps'),
+		'glinecolorhr' => __('Heart rate line color (default #e5383b).', 'wp-gpx-maps'),
+		'glinecoloratemp' => __('Temperature line color (default #7b61c9).', 'wp-gpx-maps'),
+		'glinecolorcad' => __('Cadence line color (default #2f9e6e).', 'wp-gpx-maps'),
+		'glinecolorgrade' => __('Grade line color (default #6b6b6b).', 'wp-gpx-maps'),
 		'showele' => __('Show altitude in the chart (default true).', 'wp-gpx-maps'),
 		'showspeed' => __('Show speed in the chart (default false).', 'wp-gpx-maps'),
 		'showhr' => __('Show heart rate in the chart (default false).', 'wp-gpx-maps'),
@@ -175,7 +197,7 @@ function wpgpxmaps_shortcode_attributes(): array
 		'summaryeleup' => __('Summary: total climbing.', 'wp-gpx-maps'),
 		'summaryeledown' => __('Summary: total descent.', 'wp-gpx-maps'),
 		'summaryavgspeed' => __('Summary: average speed.', 'wp-gpx-maps'),
-		'summarytotaltime' => __('Summary: total time.', 'wp-gpx-maps'),
+		'summarytotaltime' => __('Summary: total time, moving time and move ratio.', 'wp-gpx-maps'),
 	);
 }
 
@@ -183,16 +205,19 @@ function wpgpxmaps_admin_help_tab(string $gpx_dir): void
 {
 	$relative = wpgpxmaps_relative_path($gpx_dir);
 
-	echo '<div class="wpgpxmaps-card">';
-	echo '<p><b>' . esc_html__('The fastest way to use this plugin:', 'wp-gpx-maps') . '</b> ';
-	echo esc_html__('upload a file in the Tracks tab, then copy its shortcode into a post or page.', 'wp-gpx-maps') . '</p>';
-	echo '<p>' . esc_html__('Relative path example:', 'wp-gpx-maps') . ' <code>' . esc_html('[sgpx gpx="' . $relative . 'track.gpx"]') . '</code></p>';
-	echo '<p>' . esc_html__('Remote file example:', 'wp-gpx-maps') . ' <code>[sgpx gpx="https://example.com/track.gpx"]</code></p>';
-	echo '<p>' . esc_html__('All GPX files of a folder:', 'wp-gpx-maps') . ' <code>' . esc_html('[sgpxf folder="' . rtrim($relative, '/') . '"]') . '</code></p>';
-	echo '</div><div class="wpgpxmaps-card"><h3>' . esc_html__('Attributes', 'wp-gpx-maps') . '</h3>';
-	echo '<div class="wpgpxmaps-table-wrap"><table class="widefat striped wpgpxmaps-help-table"><tbody>';
+	echo '<div class="wpgpxmaps-card"><h2>' . esc_html__('Quick start', 'wp-gpx-maps') . '</h2>';
+	echo '<p>' . esc_html__('Upload a file in the Tracks tab, then copy its shortcode into a post or page.', 'wp-gpx-maps') . '</p>';
+	echo '<dl class="wpgpxmaps-examples">';
+	echo '<dt>' . esc_html__('Relative path example:', 'wp-gpx-maps') . '</dt><dd>' . wpgpxmaps_admin_copy_code('[sgpx gpx="' . $relative . 'track.gpx"]') . '</dd>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	echo '<dt>' . esc_html__('Remote file example:', 'wp-gpx-maps') . '</dt><dd>' . wpgpxmaps_admin_copy_code('[sgpx gpx="https://example.com/track.gpx"]') . '</dd>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	echo '<dt>' . esc_html__('All GPX files of a folder:', 'wp-gpx-maps') . '</dt><dd>' . wpgpxmaps_admin_copy_code('[sgpxf folder="' . rtrim($relative, '/') . '"]') . '</dd>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	echo '</dl></div>';
+
+	echo '<div class="wpgpxmaps-card"><h2>' . esc_html__('Attributes', 'wp-gpx-maps') . '</h2>';
+	echo '<p class="wpgpxmaps-filter"><input type="search" class="regular-text" data-wpgpxmaps-filter="wpgpxmaps-help-table" placeholder="' . esc_attr__('Filter', 'wp-gpx-maps') . '" aria-label="' . esc_attr__('Filter', 'wp-gpx-maps') . '" /></p>';
+	echo '<div class="wpgpxmaps-table-wrap"><table id="wpgpxmaps-help-table" class="widefat striped wpgpxmaps-help-table"><tbody>';
 	foreach (wpgpxmaps_shortcode_attributes() as $name => $description) {
 		echo '<tr><th scope="row"><code>' . esc_html($name) . '</code></th><td>' . esc_html($description) . '</td></tr>';
 	}
-	echo '</tbody></table></div></div>';
+	echo '</tbody></table></div><p class="wpgpxmaps-empty" hidden>' . esc_html__('Nothing found.', 'wp-gpx-maps') . '</p></div>';
 }

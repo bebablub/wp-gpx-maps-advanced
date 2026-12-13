@@ -103,6 +103,22 @@ function sanitize_text_field(string $text): string
 {
     return trim(strip_tags($text));
 }
+function esc_html(string $text): string
+{
+    return htmlspecialchars($text, ENT_QUOTES);
+}
+function esc_attr(string $text): string
+{
+    return htmlspecialchars($text, ENT_QUOTES);
+}
+function esc_attr__(string $text, string $domain = ''): string
+{
+    return esc_attr($text);
+}
+function wp_timezone(): DateTimeZone
+{
+    return new DateTimeZone('Europe/Berlin');
+}
 
 require __DIR__ . '/../wp-gpx-maps_settings.php';
 require __DIR__ . '/../wp-gpx-maps_utils.php';
@@ -362,11 +378,100 @@ check('pace 5:00 min/km', near((float) wpgpxmaps_convert_speed(1000 / 300, '3'),
 check('speed unit label', 'knots' === wpgpxmaps_speed_unit('5'));
 check('duration format', '01:01:01' === wpgpxmaps_format_duration(3661));
 check('distance unit labels', 'km' === wpgpxmaps_distance_unit('2') && 'mi' === wpgpxmaps_distance_unit('4') && 'NM' === wpgpxmaps_distance_unit('5') && 'm' === wpgpxmaps_distance_unit('0'));
-check('distance format', '5 km' === wpgpxmaps_format_distance(5000, '2'));
+check('distance format', '5.00 km' === wpgpxmaps_format_distance(5000, '2'));
 $opts = wpgpxmaps_shortcode_options(array('dtoffset' => '60', 'nggalleries' => '1,2;x', 'attachments' => 'false'));
 check('shortcode-only attributes', 60 === $opts['dtoffset'] && '1,2' === $opts['ng_galleries'] && false === $opts['attachments']);
 check('attachments default on', true === wpgpxmaps_shortcode_options(array())['attachments']);
 check('negative duration clamps', '00:00:00' === wpgpxmaps_format_duration(-5));
+
+// ---------------------------------------------------------------- metrics
+
+/** Track with one point per second; each row is array(lat, ele). */
+function metric_track(string $path, array $rows): string
+{
+    $body = '';
+    foreach ($rows as $i => $row) {
+        $body .= sprintf('<trkpt lat="%.7f" lon="11.0000000"><ele>%s</ele><time>%s</time></trkpt>', $row[0], $row[1], gmdate('Y-m-d\TH:i:s\Z', 1700000000 + $i));
+    }
+    return write_gpx($path, '<trk><trkseg>' . $body . '</trkseg></trk>');
+}
+
+$step = 10 / 111194.93; // about 10 m of latitude
+$noise = array();
+for ($i = 0; $i < 40; $i++) {
+    $noise[] = array(46.0 + $i * $step, 100 + ($i % 2));
+}
+$noisy = metric_track($dir . '/noise.gpx', $noise);
+$raw = wpgpxmaps_parse_gpx($noisy, 0.0, 0, 0.0);
+$filtered = wpgpxmaps_parse_gpx($noisy, 0.0, 0, 3.0);
+check('noise inflates the climb without a threshold', $raw['totalEleUp'] >= 15);
+check('hysteresis ignores elevation noise', near($filtered['totalEleUp'], 0.0) && near($filtered['totalEleDown'], 0.0));
+
+$climb = array();
+for ($i = 0; $i < 30; $i++) {
+    $climb[] = array(46.0 + $i * $step, 100 + $i + ($i % 2));
+}
+$climbParsed = wpgpxmaps_parse_gpx(metric_track($dir . '/climb.gpx', $climb), 0.0, 0, 3.0);
+check('hysteresis keeps a real climb', $climbParsed['totalEleUp'] >= 26 && $climbParsed['totalEleUp'] <= 30);
+
+$pause = array();
+for ($i = 0; $i < 20; $i++) {
+    $pause[] = array(46.0 + min($i, 10) * $step, 100);
+}
+$pauseParsed = wpgpxmaps_parse_gpx(metric_track($dir . '/pause.gpx', $pause), 0.0, 0, 3.0);
+check('average speed uses moving time only', near($pauseParsed['avgSpeed'], 10.0, 0.5));
+check('moving time excludes the pause', 10 === $pauseParsed['moving']);
+
+check('distance type 2 is never negative', near(wpgpxmaps_calculate_distance(46, 11, 100, 46, 11, 110, 2), 10.0) && near(wpgpxmaps_calculate_distance(46, 11, 110, 46, 11, 100, 2), 10.0));
+check('one degree of latitude is about 111.2 km', near(wpgpxmaps_calculate_distance(46, 11, 0, 47, 11, 0, 1), 111195.0, 50.0));
+
+$dist = array();
+$ele = array();
+for ($i = 0; $i <= 100; $i++) {
+    $dist[] = $i * 10.0;
+    $ele[] = 100 + $i * 0.5;
+}
+$grade = wpgpxmaps_smooth_grade($dist, $ele);
+check('smoothed grade matches the slope', near($grade[50], 5.0, 0.01) && near($grade[0], 5.0, 0.01) && near($grade[100], 5.0, 0.01));
+check('grade survives segment breaks', 3 === count(wpgpxmaps_smooth_grade(array(0.0, null, 5.0), array(1.0, null, 2.0))));
+
+$builtPause = wpgpxmaps_build_track($pauseParsed, false, false);
+check('built stats carry moving time', 10 === $builtPause['stats']['moving']);
+
+// Pace is decimal minutes; the formatted value is m:ss.
+check('pace 5:30 is 5.5 min/km', near((float) wpgpxmaps_convert_speed(1000 / 330, '3'), 5.5, 0.001));
+check('pace formatted as m:ss', '5:30 min/km' === wpgpxmaps_format_speed(1000 / 330, '3'));
+check('crawling pace is treated as standing', null === wpgpxmaps_convert_speed(0.1, '3'));
+check('speed formatted with one decimal', '36.0 km/h' === wpgpxmaps_format_speed(10, '1'));
+check('number helper groups thousands', '1,234.5' === wpgpxmaps_number(1234.5, 1));
+
+// EXIF times are naive camera times: read in the site's time zone (Europe/Berlin, UTC+2 in July).
+check('exif time uses the site time zone', gmmktime(10, 0, 0, 7, 1, 2024) === wpgpxmaps_exif_time('2024:07:01 12:00:00'));
+check('exif time honours the offset field', gmmktime(7, 0, 0, 7, 1, 2024) === wpgpxmaps_exif_time('2024:07:01 12:00:00', '+05:00'));
+check('empty exif time is rejected', 0 === wpgpxmaps_exif_time('0000:00:00 00:00:00') && 0 === wpgpxmaps_exif_time('garbage'));
+
+$place = wpgpxmaps_find_item_coordinate(1700000005, array(1700000000, 1700000010), array(array(46.0, 11.0), array(46.01, 11.02)));
+check('image position is interpolated', null !== $place && near($place['lat'], 46.005, 0.0001) && near($place['lon'], 11.01, 0.0001));
+check('image outside the track has no position', null === wpgpxmaps_find_item_coordinate(1700000100, array(1700000000, 1700000010), array(array(46.0, 11.0), array(46.01, 11.02))));
+
+$kept = wpgpxmaps_filter_images_privacy(
+    array(array('lat' => 46.0, 'lon' => 11.0), array('lat' => 46.5, 'lon' => 11.0)),
+    array(array(46.0001, 11.0), null, array(46.001, 11.0))
+);
+check('privacy filter drops far images and keeps near ones', 1 === count($kept) && 46.0 === $kept[0]['lat']);
+check('privacy filter on an empty track keeps nothing', array() === wpgpxmaps_filter_images_privacy(array(array('lat' => 1.0, 'lon' => 1.0)), array()));
+
+check('elevation threshold is clamped', 50.0 === wpgpxmaps_shortcode_options(array('elevthreshold' => '999'))['elev_threshold'] && 3.0 === wpgpxmaps_shortcode_options(array())['elev_threshold']);
+check('default palette is set', '#0099cc' === wpgpxmaps_settings_schema()['wpgpxmaps_graph_line_color']['default'] && '#3366cc' === wpgpxmaps_default_palette()['wpgpxmaps_graph_line_color'][1]);
+
+// Summary tiles follow their options.
+$summaryTrack = wpgpxmaps_build_track(wpgpxmaps_parse_gpx($full, 0.0, 0, 0.0), false, false);
+$summaryOpts = wpgpxmaps_shortcode_options(array('summary' => 'true', 'summarytotlen' => 'true', 'showele' => 'false'));
+$summaryHtml = wpgpxmaps_summary_html($summaryTrack, $summaryOpts, '1_1');
+check('summary shows only requested tiles', str_contains($summaryHtml, 'totlen') && !str_contains($summaryHtml, 'moveratio') && !str_contains($summaryHtml, 'timeclimb') && !str_contains($summaryHtml, 'totaltime'));
+$summaryOpts = wpgpxmaps_shortcode_options(array('summary' => 'true', 'summarymaxele' => 'true', 'summaryeledown' => 'true', 'showele' => 'false'));
+check('elevation tiles do not depend on the elevation chart', str_contains(wpgpxmaps_summary_html($summaryTrack, $summaryOpts, '1_1'), 'maxele'));
+check('summary is empty when disabled', '' === wpgpxmaps_summary_html($summaryTrack, wpgpxmaps_shortcode_options(array('summary' => 'false')), '1_1'));
 
 // ----------------------------------------------------------------- finish
 

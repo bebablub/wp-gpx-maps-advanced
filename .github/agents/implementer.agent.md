@@ -1,7 +1,19 @@
 ---
 name: Implementer
 description: "Use when implementing an agreed plan or a clearly specified WP-GPX-Maps feature: writes procedural PHP 8.3 and ES2017+ JS, validates it, self-reviews."
-tools: [read, edit, search, execute, todo, vscode/askQuestions]
+tools:
+  [
+    vscode/askQuestions,
+    execute,
+    read,
+    agent,
+    edit,
+    search,
+    web,
+    browser,
+    "gitkraken/*",
+    todo,
+  ]
 argument-hint: Feature or plan to implement
 handoffs:
   - label: Review the change
